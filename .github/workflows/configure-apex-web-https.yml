@@ -142,12 +142,17 @@ jobs:
           docker image inspect alpine:3.20 >/dev/null 2>&1 || docker pull alpine:3.20
           docker image inspect certbot/certbot:latest >/dev/null 2>&1 || docker pull certbot/certbot:latest
 
+          # Keep nginx -t from touching the live Nginx PID file: bind a disposable file over it inside the chroot.
+          NGINX_TEST_PID="$HOME/apex-web-nginx-test.pid"
+          touch "$NGINX_TEST_PID"
+          trap 'rm -f "$NGINX_TEST_PID"' EXIT
+
           # Verify that a narrowly scoped helper can execute the host's Nginx test binary.
           docker run --rm --cap-add=SYS_CHROOT -v /:/host:ro alpine:3.20 \
             sh -ec 'chroot /host /usr/bin/id -u | grep -qx 0'
           docker run --rm --cap-add=SYS_CHROOT \
-            -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
-            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t -g "pid /dev/null;"'
+            -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
+            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
 
           # Do not overwrite another site's configuration or touch APEX-AI.
           if grep -R -l -F "$DOMAIN" /etc/nginx 2>/dev/null | grep -v '^/etc/nginx/sites-available/apex-web$' | grep -v '^/etc/nginx/sites-enabled/apex-web$'; then
@@ -192,8 +197,8 @@ jobs:
                   if [ "$HAD_LINK" = "1" ]; then cp -a /backup/link /sites-enabled/apex-web; fi
                 ' || true
               docker run --rm --cap-add=SYS_CHROOT \
-                -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
-                alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t -g "pid /dev/null;"' && \
+                -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
+                alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t' && \
               docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
                 alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"' || true
             fi
@@ -237,8 +242,8 @@ jobs:
             '
 
           docker run --rm --cap-add=SYS_CHROOT \
-            -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
-            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t -g "pid /dev/null;"'
+            -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
+            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
           docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
             alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"'
           sleep 2
@@ -307,8 +312,8 @@ jobs:
             '
 
           docker run --rm --cap-add=SYS_CHROOT \
-            -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
-            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t -g "pid /dev/null;"'
+            -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
+            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
           docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
             alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"'
           sleep 2
