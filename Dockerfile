@@ -6,4 +6,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 COPY templates ./templates
 EXPOSE 5000
-CMD ["gunicorn","--workers","2","--threads","4","--bind","0.0.0.0:5000","--access-logfile","-","--error-logfile","-","app:app"]
+CMD ["gunicorn","--workers","1","--threads","8","--timeout","120","--bind","0.0.0.0:5000","--access-logfile","-","--error-logfile","-","app:app"]
