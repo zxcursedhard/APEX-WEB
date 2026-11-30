@@ -63,6 +63,14 @@ jobs:
           docker network ls --format '{{.Name}}|{{.Driver}}'
           echo "HOST_PROXY_SERVICES:"
           for service in nginx caddy apache2 haproxy cloudflared; do state="$(systemctl is-active "$service" 2>/dev/null || true)"; echo "$service=$state"; done
+          echo "ALL_TCP_LISTENERS:"
+          ss -ltnp || true
+          echo "NGINX_ROUTE_DIRECTIVES:"
+          nginx -T 2>/dev/null | grep -E "^[[:space:]]*(listen|server_name|proxy_pass|include)[[:space:]]" | head -80 || true
+          echo "NGINX_ENABLED_CONFIG_FILES:"
+          ls -la /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null || true
+          echo "EXISTING_APEX_AI_HTTPS_HEALTH:"
+          curl -fsS --max-time 10 https://apeiai.duckdns.org/health || true
           echo "REVERSE_PROXY_CONTAINER_METADATA:"
           for name in $(docker ps --format '{{.Names}}' | grep -Ei 'caddy|nginx|traefik' || true); do
             echo "CONTAINER=$name"
