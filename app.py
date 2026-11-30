@@ -20,9 +20,14 @@ DATA_URL = (
     "https://raw.githubusercontent.com/william-ricchiuti/"
     "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
 )
+SNAPSHOT_REVISION = "5d8960079fa8c964576ec4e76f8dd3201226fe24"
+SNAPSHOT_URL = (
+    "https://raw.githubusercontent.com/stuchapin909/Open-Eagle-Eye/"
+    + SNAPSHOT_REVISION + "/cameras.json"
+)
 CACHE_SECONDS = 6 * 60 * 60
-CACHE_FILE = "/tmp/apex-web-camera-catalog-v4.json"
-ALLOWED_TYPES = {"hls", "mjpeg", "mp4"}
+CACHE_FILE = "/tmp/apex-web-camera-catalog-v5.json"
+ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
 _camera_cache = []
@@ -94,6 +99,61 @@ def _normalise_feature(feature):
     }
 
 
+def _download_snapshot_catalog():
+    req = urllib.request.Request(
+        SNAPSHOT_URL,
+        headers={
+            "User-Agent": "APEX-WEB/2.0 (public-camera-map)",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=35) as response:
+        raw = response.read(22 * 1024 * 1024 + 1)
+    if len(raw) > 22 * 1024 * 1024:
+        raise ValueError("snapshot registry file too large")
+    payload = json.loads(raw.decode("utf-8"))
+    entries = payload.get("cameras", []) if isinstance(payload, dict) else payload
+    if not isinstance(entries, list):
+        raise ValueError("snapshot registry has an unexpected format")
+    result = []
+    for item in entries:
+        if not isinstance(item, dict) or item.get("verified") is not True or item.get("auth") is True:
+            continue
+        coords = item.get("coordinates") or {}
+        try:
+            lat, lng = float(coords.get("lat")), float(coords.get("lng"))
+        except (TypeError, ValueError):
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            continue
+        url = item.get("url") or ""
+        if not isinstance(url, str) or not url.startswith("https://"):
+            continue
+        name = (item.get("name") or "Public camera").strip()
+        city = (item.get("city") or item.get("location") or item.get("country") or "Worldwide").strip()
+        country = (item.get("country") or "").upper()
+        camera_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:14])
+        result.append({
+            "id": "oee-" + camera_id,
+            "name": name,
+            "city": city,
+            "country": country,
+            "lat": lat,
+            "lng": lng,
+            "category": item.get("category") or "public",
+            "stream_type": "image",
+            "stream_url": url,
+            "source_url": url,
+            "attribution": item.get("source") or "Open Eagle Eye public camera registry; original operator retains rights",
+            "source": "open-eagle-eye",
+            "resolution": None,
+            "coordinates_quality": "registry",
+            "last_verified": item.get("last_checked") or None,
+            "status": "listed",
+        })
+    return result
+
+
 def _read_disk_cache():
     try:
         with open(CACHE_FILE, "r", encoding="utf-8") as file:
@@ -131,27 +191,43 @@ def get_camera_catalog(force=False):
         try:
             loaded = []
             errors = []
-            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-                futures = {pool.submit(_download_country, country): country for country in DATA_COUNTRIES}
+            with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+                futures = {
+                    pool.submit(_download_country, country): ("video", country)
+                    for country in DATA_COUNTRIES
+                }
+                futures[pool.submit(_download_snapshot_catalog)] = ("snapshot", "Open Eagle Eye")
                 for future in concurrent.futures.as_completed(futures):
-                    country = futures[future]
+                    kind, label = futures[future]
                     try:
+                        if kind == "snapshot":
+                            loaded.extend(future.result())
+                            continue
                         _, payload = future.result()
                         for feature in payload.get("features", []):
                             camera = _normalise_feature(feature)
                             if camera:
                                 loaded.append(camera)
                     except Exception as exc:
-                        errors.append(country + ": " + str(exc)[:180])
+                        errors.append(label + ": " + str(exc)[:180])
+            # Prefer real video when two catalogues happen to reference the same stream URL.
+            deduped = {}
+            for item in loaded:
+                key = item["stream_url"]
+                previous = deduped.get(key)
+                if previous is None or (previous["stream_type"] == "image" and item["stream_type"] != "image"):
+                    deduped[key] = item
+            loaded = list(deduped.values())
             # A partial catalog is useful, but never replace a larger known-good cache with an empty result.
             if loaded:
-                deduped = {item["id"]: item for item in loaded}
-                _camera_cache = list(deduped.values())
+                _camera_cache = loaded
                 _cache_time = time.time()
-                _cache_source = "live-environment-streams-" + DATA_VERSION
+                _cache_source = "Live Environment Streams + Open Eagle Eye"
                 _cache_errors = errors
                 _write_disk_cache(_camera_cache)
-                log.info("Loaded %s public camera feeds from %s", len(_camera_cache), _cache_source)
+                log.info("Loaded %s public cameras (%s video, %s snapshot)", len(_camera_cache),
+                         sum(1 for item in _camera_cache if item["stream_type"] != "image"),
+                         sum(1 for item in _camera_cache if item["stream_type"] == "image"))
             elif not _camera_cache:
                 _cache_errors = errors or ["Upstream camera catalog returned no usable feeds"]
         except Exception as exc:
@@ -186,7 +262,7 @@ def cameras():
 
     try:
         offset = max(0, int(request.args.get("offset", "0")))
-        limit = min(10000, max(1, int(request.args.get("limit", "10000"))))
+        limit = min(50000, max(1, int(request.args.get("limit", "50000"))))
     except ValueError:
         offset, limit = 0, 10000
 
@@ -200,7 +276,7 @@ def cameras():
         "categories": categories,
         "source": source,
         "errors": errors,
-        "license": "CC-BY-4.0",
+        "license": "source-specific; see per-camera attribution",
         "cameras": filtered[offset:offset + limit],
     })
 
@@ -211,10 +287,12 @@ def stats():
     by_country = {}
     by_category = {}
     by_type = {}
+    by_source = {}
     for item in items:
         by_country[item["country"]] = by_country.get(item["country"], 0) + 1
         by_category[item["category"]] = by_category.get(item["category"], 0) + 1
         by_type[item["stream_type"]] = by_type.get(item["stream_type"], 0) + 1
+        by_source[item["source"]] = by_source.get(item["source"], 0) + 1
     return jsonify({
         "ok": bool(items),
         "total": len(items),
@@ -222,6 +300,7 @@ def stats():
         "by_country": by_country,
         "by_category": by_category,
         "by_type": by_type,
+        "by_source": by_source,
         "source": source,
         "errors": errors,
     })
