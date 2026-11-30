@@ -34,6 +34,9 @@ _camera_cache = []
 _cache_time = 0.0
 _cache_source = "not_loaded"
 _cache_errors = []
+_refresh_state_lock = threading.Lock()
+_refresh_running = False
+_refresh_last_attempt = 0.0
 
 
 def _download_country(country):
@@ -179,6 +182,42 @@ def _write_disk_cache(items):
         log.warning("Could not persist camera cache: %s", exc)
 
 
+def start_catalog_refresh():
+    """Start catalog loading outside the HTTP request so mobile clients never wait for upstream downloads."""
+    global _refresh_running, _refresh_last_attempt, _camera_cache, _cache_source
+    with _refresh_state_lock:
+        if _refresh_running:
+            return
+        if _camera_cache and time.time() - _cache_time < CACHE_SECONDS:
+            return
+        _refresh_running = True
+        _refresh_last_attempt = time.time()
+
+    def worker():
+        global _refresh_running
+        try:
+            if not _camera_cache:
+                disk = _read_disk_cache()
+                if disk:
+                    _camera_cache = disk
+                    _cache_source = "disk-cache"
+            get_camera_catalog(force=True)
+        except Exception:
+            log.exception("Background camera catalog refresh failed")
+        finally:
+            with _refresh_state_lock:
+                _refresh_running = False
+
+    threading.Thread(target=worker, name="camera-catalog-refresh", daemon=True).start()
+
+
+def catalog_snapshot():
+    start_catalog_refresh()
+    # List/dict assignment is atomic in CPython; the refresh swaps the complete list only after parsing.
+    items = _camera_cache
+    return items, _cache_source, list(_cache_errors), _refresh_running
+
+
 def get_camera_catalog(force=False):
     global _camera_cache, _cache_time, _cache_source, _cache_errors
     with _cache_lock:
@@ -247,7 +286,7 @@ def index():
 
 @app.get("/api/cameras")
 def cameras():
-    items, source, errors = get_camera_catalog()
+    items, source, errors, loading = catalog_snapshot()
     query = (request.args.get("q") or "").strip().casefold()
     country = (request.args.get("country") or "").strip().upper()
     category = (request.args.get("category") or "").strip().casefold()
@@ -273,6 +312,7 @@ def cameras():
     categories = sorted({item["category"] for item in items if item["category"]})
     return jsonify({
         "ok": bool(items),
+        "loading": loading and not bool(items),
         "count": len(filtered),
         "total": len(items),
         "countries": countries,
@@ -286,7 +326,7 @@ def cameras():
 
 @app.get("/api/stats")
 def stats():
-    items, source, errors = get_camera_catalog()
+    items, source, errors, loading = catalog_snapshot()
     by_country = {}
     by_category = {}
     by_type = {}
@@ -298,6 +338,7 @@ def stats():
         by_source[item["source"]] = by_source.get(item["source"], 0) + 1
     return jsonify({
         "ok": bool(items),
+        "loading": loading and not bool(items),
         "total": len(items),
         "countries": len(by_country),
         "by_country": by_country,
