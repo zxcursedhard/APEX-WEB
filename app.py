@@ -194,7 +194,7 @@ def start_catalog_refresh():
         _refresh_last_attempt = time.time()
 
     def worker():
-        global _refresh_running
+        global _refresh_running, _camera_cache, _cache_source
         try:
             if not _camera_cache:
                 disk = _read_disk_cache()
