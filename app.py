@@ -1,32 +1,236 @@
+import concurrent.futures
+import hashlib
+import json
+import logging
 import os
-from flask import Flask, jsonify, render_template
+import threading
+import time
+import urllib.request
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
+log = logging.getLogger("apex-web")
 
-CAMERAS = [
-    {"id": 1, "name": "Times Square", "city": "New York, USA", "lat": 40.7580, "lng": -73.9855, "category": "Город", "youtube_id": "4got9x5z8g0", "status": "online"},
-    {"id": 2, "name": "Shibuya Crossing", "city": "Tokyo, Japan", "lat": 35.6595, "lng": 139.7005, "category": "Город", "youtube_id": "j5q4f9g5g8Q", "status": "online"},
-    {"id": 3, "name": "Abbey Road", "city": "London, UK", "lat": 51.5320, "lng": -0.1779, "category": "Улица", "youtube_id": "Lxqcg1K1ewE", "status": "online"},
-    {"id": 4, "name": "Eiffel Tower", "city": "Paris, France", "lat": 48.8584, "lng": 2.2945, "category": "Панорама", "youtube_id": "OzYp4NRZlwQ", "status": "online"},
-    {"id": 5, "name": "Marina Bay", "city": "Singapore", "lat": 1.2834, "lng": 103.8607, "category": "Панорама", "youtube_id": "1-iS7LArMPA", "status": "online"},
-    {"id": 6, "name": "Copacabana", "city": "Rio de Janeiro, Brazil", "lat": -22.9711, "lng": -43.1822, "category": "Пляж", "youtube_id": "5F4Xx9Yw9xg", "status": "online"},
-    {"id": 7, "name": "Old Town Square", "city": "Prague, Czechia", "lat": 50.0875, "lng": 14.4213, "category": "Площадь", "youtube_id": "eKFTSSKCzWA", "status": "online"},
-    {"id": 8, "name": "Grand Canal", "city": "Venice, Italy", "lat": 45.4408, "lng": 12.3155, "category": "Вода", "youtube_id": "4pu7j5x7s0I", "status": "online"},
-    {"id": 9, "name": "Central Park", "city": "New York, USA", "lat": 40.7829, "lng": -73.9654, "category": "Парк", "youtube_id": "d7a7Wz6v3mA", "status": "online"},
-    {"id": 10, "name": "Northern Lights", "city": "Abisko, Sweden", "lat": 68.3585, "lng": 18.7810, "category": "Природа", "youtube_id": "g5vG9k5b7gU", "status": "online"},
-]
+# Curated public camera feeds, released under CC BY 4.0.
+# The upstream dataset reviews operator terms and excludes sources it could not clear.
+DATA_VERSION = "v4.0.0"
+DATA_COUNTRIES = ("US", "ID", "TH", "NO", "TW", "DE")
+DATA_URL = (
+    "https://raw.githubusercontent.com/william-ricchiuti/"
+    "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
+)
+CACHE_SECONDS = 6 * 60 * 60
+CACHE_FILE = "/tmp/apex-web-camera-catalog-v4.json"
+ALLOWED_TYPES = {"hls", "mjpeg", "mp4"}
+
+_cache_lock = threading.Lock()
+_camera_cache = []
+_cache_time = 0.0
+_cache_source = "not_loaded"
+_cache_errors = []
+
+
+def _download_country(country):
+    url = DATA_URL.format(country=country)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "APEX-WEB/2.0 (public-camera-map; contact: project-maintainer)",
+            "Accept": "application/geo+json, application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=22) as response:
+        raw = response.read(9 * 1024 * 1024 + 1)
+    if len(raw) > 9 * 1024 * 1024:
+        raise ValueError("dataset file too large: " + country)
+    return country, json.loads(raw.decode("utf-8"))
+
+
+def _normalise_feature(feature):
+    geometry = feature.get("geometry") or {}
+    coords = geometry.get("coordinates") or []
+    props = feature.get("properties") or {}
+    if len(coords) < 2:
+        return None
+    try:
+        lng, lat = float(coords[0]), float(coords[1])
+    except (TypeError, ValueError):
+        return None
+    if not (-180 <= lng <= 180 and -90 <= lat <= 90):
+        return None
+    if props.get("status") != "active":
+        return None
+    stream_type = (props.get("url_type") or "").lower()
+    if stream_type not in ALLOWED_TYPES:
+        return None
+    stream_url = props.get("url") or ""
+    if not stream_url.startswith("https://"):
+        return None
+    if props.get("source_url_requires"):
+        return None
+    name = (props.get("name") or props.get("display_name") or "Public camera").strip()
+    city = (props.get("display_name") or props.get("country_code") or "Worldwide").strip()
+    country = (props.get("country_code") or "").upper()
+    family = props.get("source_family") or "public_operator"
+    stable = hashlib.sha1((family + "|" + stream_url).encode("utf-8")).hexdigest()[:14]
+    return {
+        "id": stable,
+        "name": name,
+        "city": city,
+        "country": country,
+        "lat": lat,
+        "lng": lng,
+        "category": props.get("environment") or props.get("scene_type") or "public",
+        "stream_type": stream_type,
+        "stream_url": stream_url,
+        "source_url": stream_url,
+        "attribution": props.get("attribution") or family,
+        "source": family,
+        "resolution": props.get("resolution"),
+        "coordinates_quality": props.get("coordinates_quality") or "unknown",
+        "last_verified": props.get("last_verified"),
+        "status": "listed",
+    }
+
+
+def _read_disk_cache():
+    try:
+        with open(CACHE_FILE, "r", encoding="utf-8") as file:
+            payload = json.load(file)
+        items = payload.get("cameras") or []
+        if items:
+            return items
+    except (OSError, ValueError, TypeError):
+        pass
+    return []
+
+
+def _write_disk_cache(items):
+    try:
+        temp = CACHE_FILE + ".tmp"
+        with open(temp, "w", encoding="utf-8") as file:
+            json.dump({"cameras": items, "saved_at": int(time.time())}, file, separators=(",", ":"))
+        os.replace(temp, CACHE_FILE)
+    except OSError as exc:
+        log.warning("Could not persist camera cache: %s", exc)
+
+
+def get_camera_catalog(force=False):
+    global _camera_cache, _cache_time, _cache_source, _cache_errors
+    with _cache_lock:
+        if _camera_cache and not force and time.time() - _cache_time < CACHE_SECONDS:
+            return _camera_cache, _cache_source, list(_cache_errors)
+
+        if not _camera_cache:
+            disk = _read_disk_cache()
+            if disk:
+                _camera_cache = disk
+                _cache_source = "disk-cache"
+
+        try:
+            loaded = []
+            errors = []
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                futures = {pool.submit(_download_country, country): country for country in DATA_COUNTRIES}
+                for future in concurrent.futures.as_completed(futures):
+                    country = futures[future]
+                    try:
+                        _, payload = future.result()
+                        for feature in payload.get("features", []):
+                            camera = _normalise_feature(feature)
+                            if camera:
+                                loaded.append(camera)
+                    except Exception as exc:
+                        errors.append(country + ": " + str(exc)[:180])
+            # A partial catalog is useful, but never replace a larger known-good cache with an empty result.
+            if loaded:
+                deduped = {item["id"]: item for item in loaded}
+                _camera_cache = list(deduped.values())
+                _cache_time = time.time()
+                _cache_source = "live-environment-streams-" + DATA_VERSION
+                _cache_errors = errors
+                _write_disk_cache(_camera_cache)
+                log.info("Loaded %s public camera feeds from %s", len(_camera_cache), _cache_source)
+            elif not _camera_cache:
+                _cache_errors = errors or ["Upstream camera catalog returned no usable feeds"]
+        except Exception as exc:
+            _cache_errors = [str(exc)[:240]]
+            log.exception("Camera catalog refresh failed")
+
+        return _camera_cache, _cache_source, list(_cache_errors)
+
 
 @app.get("/")
 def index():
     return render_template("index.html")
 
+
 @app.get("/api/cameras")
 def cameras():
-    return jsonify({"ok": True, "count": len(CAMERAS), "cameras": CAMERAS})
+    items, source, errors = get_camera_catalog()
+    query = (request.args.get("q") or "").strip().casefold()
+    country = (request.args.get("country") or "").strip().upper()
+    category = (request.args.get("category") or "").strip().casefold()
+
+    filtered = items
+    if country:
+        filtered = [item for item in filtered if item["country"] == country]
+    if category:
+        filtered = [item for item in filtered if item["category"].casefold() == category]
+    if query:
+        filtered = [
+            item for item in filtered
+            if query in (item["name"] + " " + item["city"] + " " + item["country"] + " " + item["category"]).casefold()
+        ]
+
+    try:
+        offset = max(0, int(request.args.get("offset", "0")))
+        limit = min(10000, max(1, int(request.args.get("limit", "10000"))))
+    except ValueError:
+        offset, limit = 0, 10000
+
+    countries = sorted({item["country"] for item in items if item["country"]})
+    categories = sorted({item["category"] for item in items if item["category"]})
+    return jsonify({
+        "ok": bool(items),
+        "count": len(filtered),
+        "total": len(items),
+        "countries": countries,
+        "categories": categories,
+        "source": source,
+        "errors": errors,
+        "license": "CC-BY-4.0",
+        "cameras": filtered[offset:offset + limit],
+    })
+
+
+@app.get("/api/stats")
+def stats():
+    items, source, errors = get_camera_catalog()
+    by_country = {}
+    by_category = {}
+    by_type = {}
+    for item in items:
+        by_country[item["country"]] = by_country.get(item["country"], 0) + 1
+        by_category[item["category"]] = by_category.get(item["category"], 0) + 1
+        by_type[item["stream_type"]] = by_type.get(item["stream_type"], 0) + 1
+    return jsonify({
+        "ok": bool(items),
+        "total": len(items),
+        "countries": len(by_country),
+        "by_country": by_country,
+        "by_category": by_category,
+        "by_type": by_type,
+        "source": source,
+        "errors": errors,
+    })
+
 
 @app.get("/health")
 def health():
-    return jsonify({"ok": True, "service": "apex-web"})
+    return jsonify({"ok": True, "service": "apex-web", "catalog": "lazy-loaded"})
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))
