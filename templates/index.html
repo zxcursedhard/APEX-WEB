@@ -74,11 +74,12 @@
     <button class="tool" id="zoomOut" title="Отдалить">－</button>
   </div>
   <aside class="catalog-panel" id="russiaCatalogPanel" aria-hidden="true">
-    <h3>Дополнительные камеры России</h3>
-    <p>Внешние публичные каталоги. Они открываются на сайтах операторов/агрегаторов и не входят в счётчик APEX, чтобы не выдавать чужую базу за нашу.</p>
-    <a href="https://cam-world.ru/geo/europe/russia" target="_blank" rel="noopener noreferrer"><div><b>Cam-World</b><small>Российские городские, туристические и дорожные камеры</small></div><span>1 126+ ↗</span></a>
-    <a href="https://www.argosatlas.com/en/cameras/russia/" target="_blank" rel="noopener noreferrer"><div><b>ARGOS ATLAS</b><small>Публичные дорожные камеры, много обновляемых снимков</small></div><span>688 ↗</span></a>
-    <a href="https://worldeye.app/cameras/countries/russia" target="_blank" rel="noopener noreferrer"><div><b>WorldEye</b><small>Публичные городские и погодные камеры</small></div><span>162 ↗</span></a>
+    <h3>Камеры России</h3>
+    <p>Подключён каталог публичных камер OpenCCTV. Сейчас в нём отображается около 566 камер по России. Просмотр открывается у источника; эти камеры не прибавляются к счётчику APEX и не выдаются за наши собственные потоки.</p>
+    <a href="https://opencctv.org/cameras/russia" target="_blank" rel="noopener noreferrer"><div><b>OpenCCTV — вся Россия</b><small>Общий каталог публичных камер и городов</small></div><span>Открыть ↗</span></a>
+    <a href="https://opencctv.org/cameras/russia/category/traffic" target="_blank" rel="noopener noreferrer"><div><b>Дорожные камеры РФ</b><small>Дорожная обстановка и транспортные камеры</small></div><span>Открыть ↗</span></a>
+    <a href="https://opencctv.org/cameras/russia/moscow" target="_blank" rel="noopener noreferrer"><div><b>Москва</b><small>Камеры столицы и ближайших районов</small></div><span>Открыть ↗</span></a>
+    <p class="hint">OpenCCTV разрешает встраивание отдельных камер по их embed-коду с сохранением ссылки-кредита, но запрещает массовый сбор каталога. Поэтому импорт всех записей в APEX без отдельного разрешения источника не выполняется.</p>
   </aside>
   <div class="bottom-info">
     <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> камер</span>
