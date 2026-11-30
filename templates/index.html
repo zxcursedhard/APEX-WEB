@@ -234,9 +234,9 @@
       $('countryCount').textContent=(data.countries||[]).length;
       fillCityFilter();
     }
-    function renderCameras(items){
-      if(!map||!clusters||!icon){$('cameraCount').textContent=items.length.toLocaleString('ru-RU');return}
-      clusters.clearLayers();
+    function renderCameras(items,append=false){
+      if(!map||!clusters||!icon){$('cameraCount').textContent=cameras.length.toLocaleString('ru-RU');return}
+      if(!append)clusters.clearLayers();
       const bounds=[];
       const fragment=[];
       items.forEach(camera=>{
@@ -248,10 +248,10 @@
       });
       clusters.addLayers(fragment);
       if(typeof clusters.refreshClusters==='function')clusters.refreshClusters();
-      $('cameraCount').textContent=items.length.toLocaleString('ru-RU');
-      if(bounds.length===1)map.flyTo(bounds[0],11,{duration:.7});
-      else if(bounds.length>1&&bounds.length<80)map.fitBounds(bounds,{padding:[45,45],maxZoom:9});
-      else if(bounds.length>=80&&!initialCameraBoundsApplied){
+      $('cameraCount').textContent=cameras.length.toLocaleString('ru-RU');
+      if(!append&&bounds.length===1)map.flyTo(bounds[0],11,{duration:.7});
+      else if(!append&&bounds.length>1&&bounds.length<80)map.fitBounds(bounds,{padding:[45,45],maxZoom:9});
+      else if(!append&&bounds.length>=80&&!initialCameraBoundsApplied){
         initialCameraBoundsApplied=true;
         const sample=bounds.length>5000?bounds.filter((_,i)=>i%Math.ceil(bounds.length/5000)===0):bounds;
         map.fitBounds(L.latLngBounds(sample),{padding:[35,35],maxZoom:5});
@@ -289,7 +289,7 @@
     async function loadCameras(){
       $('cameraCount').textContent='Подключение к каталогу…';
       cameras=[];
-      const pageSize=1200;
+      const pageSize=5000;
       const maxWaitAttempts=40;
       try{
         let firstData=null, waitAttempt=0;
@@ -316,6 +316,7 @@
         fillFilters(firstData);
         const total=Number(firstData.count)||firstData.cameras.length;
         cameras=firstData.cameras;
+        renderCameras(cameras);
         $('cameraCount').textContent='Загружено '+cameras.length.toLocaleString('ru-RU')+' / '+total.toLocaleString('ru-RU');
         for(let offset=cameras.length;offset<total;offset+=pageSize){
           const controller=new AbortController();
@@ -327,6 +328,7 @@
           const page=await response.json();
           if(!Array.isArray(page.cameras)||page.loading)throw new Error('Сервер прервал выдачу каталога на позиции '+offset);
           cameras.push(...page.cameras);
+          renderCameras(page.cameras,true);
           $('cameraCount').textContent='Загружено '+cameras.length.toLocaleString('ru-RU')+' / '+total.toLocaleString('ru-RU');
           // Yield to the browser so the progress indicator remains responsive on phones.
           await new Promise(resolve=>setTimeout(resolve,0));
