@@ -48,7 +48,7 @@
     .hint{font-size:10px;color:#65717d;line-height:1.5;margin:9px 0 0}
     .toast{position:absolute;z-index:900;left:50%;bottom:78px;transform:translate(-50%,12px);opacity:0;background:#171e26;border:1px solid var(--line);border-radius:11px;padding:10px 14px;font-size:11px;transition:.2s;pointer-events:none;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}.toast.show{opacity:1;transform:translate(-50%,0)}
     @media(min-width:760px){.sheet{left:auto;right:16px;bottom:16px;width:430px;max-height:calc(100% - 32px);border-radius:20px}.sheet-backdrop{display:none}.topbar{max-width:1050px}.bottom-info{bottom:18px}}
-    @media(max-width:760px){.topbar{flex-wrap:wrap;top:10px;left:10px;right:10px;gap:7px}.brand{height:42px;padding:0 10px;font-size:10px}.brand-mark{width:19px;height:19px}.search{height:42px;flex:1 1 calc(100% - 130px)}.filter{height:38px;max-width:none;flex:1 1 0;font-size:10px}.live-pill{display:none}.side-tools{right:10px;top:104px}.bottom-info{left:10px;bottom:10px;padding:9px 10px;gap:10px;font-size:9px}.sheet{padding-left:15px;padding-right:15px}}
+    @media(max-width:760px){.topbar{flex-wrap:wrap;top:10px;left:10px;right:10px;gap:7px}.brand{height:42px;padding:0 10px;font-size:10px}.brand-mark{width:19px;height:19px}.search{height:42px;flex:1 1 calc(100% - 130px)}.filter{height:40px;max-width:none;flex:1 1 calc(50% - 5px);min-width:0;font-size:10px}.live-pill{display:none}.side-tools{right:10px;top:104px}.bottom-info{left:10px;bottom:10px;padding:9px 10px;gap:10px;font-size:9px}.sheet{padding-left:15px;padding-right:15px}}
   </style>
 </head>
 <body>
@@ -130,10 +130,8 @@
             setTimeout(()=>notify('Спутниковые снимки не загрузились. Переключил на обычную карту.'),250);
           }
         },12000);
-        if(window.L.markerClusterGroup){
-          clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
-          map.addLayer(clusters);
-        }
+        clusters=window.L.markerClusterGroup?L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12}):L.layerGroup();
+        map.addLayer(clusters);
       }catch(error){console.error('Map initialization failed:',error);map=null;clusters=null}
     }
     initMap();
