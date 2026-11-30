@@ -69,6 +69,22 @@ jobs:
           if [ -x /usr/sbin/nginx ]; then /usr/sbin/nginx -T 2>&1 | grep -E "^[[:space:]]*(listen|server_name|proxy_pass|include)[[:space:]]" | head -100 || true; else echo "NGINX_BINARY_NOT_FOUND"; fi
           echo "NGINX_CONFIG_DIRECTIVES_FROM_FILES:"
           grep -R -h -E "^[[:space:]]*(listen|server_name|proxy_pass|include)[[:space:]]" /etc/nginx 2>/dev/null | head -100 || true
+          echo "NGINX_CONFIG_FILE_LIST:"
+          find /etc/nginx -maxdepth 3 -type f -printf "%m %u:%g %p\\n" 2>/dev/null | sort || true
+          echo "NGINX_SITE_CONFIG_CONTENT:"
+          for file in /etc/nginx/nginx.conf /etc/nginx/sites-enabled/* /etc/nginx/sites-available/* /etc/nginx/conf.d/*; do if [ -f "$file" ]; then echo "FILE=$file"; sed -n "1,220p" "$file"; fi; done
+          echo "CERTBOT_INFO:"
+          command -v certbot || true
+          certbot certificates 2>&1 | head -100 || true
+          echo "LETSENCRYPT_CERT_NAMES:"
+          ls -la /etc/letsencrypt/live 2>/dev/null || true
+          echo "DOMAIN_SERVER_IPV4_CHECK:"
+          SERVER_IP="$(curl -4fsS --max-time 10 https://api.ipify.org || true)"
+          DOMAIN="$(printf "%s" "$DUCKDNS_DOMAIN")"; case "$DOMAIN" in *.duckdns.org) ;; *) DOMAIN="$DOMAIN.duckdns.org";; esac
+          DOMAIN_IP="$(getent ahostsv4 "$DOMAIN" | awk "NR==1 {print \\$1}" || true)"
+          printf "SERVER_IPV4_HEX="; printf "%s" "$SERVER_IP" | od -An -tx1 | tr -d "[:space:]"; printf "\\n"
+          printf "DOMAIN_IPV4=%s\\n" "$DOMAIN_IP"
+          test -n "$SERVER_IP" && test "$SERVER_IP" = "$DOMAIN_IP" && echo "DUCKDNS_POINTS_TO_THIS_VPS=YES" || echo "DUCKDNS_POINTS_TO_THIS_VPS=NO"
           echo "EXISTING_TOGETHER_CADDYFILE:"
           sed -n "1,120p" /home/deploy/together_release_196aebd9/Caddyfile 2>/dev/null || true
           echo "NGINX_ENABLED_CONFIG_FILES:"
