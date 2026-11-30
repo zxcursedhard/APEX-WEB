@@ -66,7 +66,11 @@ jobs:
           echo "ALL_TCP_LISTENERS:"
           ss -ltnp || true
           echo "NGINX_ROUTE_DIRECTIVES:"
-          nginx -T 2>/dev/null | grep -E "^[[:space:]]*(listen|server_name|proxy_pass|include)[[:space:]]" | head -80 || true
+          if [ -x /usr/sbin/nginx ]; then /usr/sbin/nginx -T 2>&1 | grep -E "^[[:space:]]*(listen|server_name|proxy_pass|include)[[:space:]]" | head -100 || true; else echo "NGINX_BINARY_NOT_FOUND"; fi
+          echo "NGINX_CONFIG_DIRECTIVES_FROM_FILES:"
+          grep -R -h -E "^[[:space:]]*(listen|server_name|proxy_pass|include)[[:space:]]" /etc/nginx 2>/dev/null | head -100 || true
+          echo "EXISTING_TOGETHER_CADDYFILE:"
+          sed -n "1,120p" /home/deploy/together_release_196aebd9/Caddyfile 2>/dev/null || true
           echo "NGINX_ENABLED_CONFIG_FILES:"
           ls -la /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null || true
           echo "EXISTING_APEX_AI_HTTPS_HEALTH:"
