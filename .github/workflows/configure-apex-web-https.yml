@@ -199,7 +199,7 @@ jobs:
               docker run --rm --cap-add=SYS_CHROOT \
                 -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
                 alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t' && \
-              docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
+              docker run --rm --pid=host --cap-add=KILL --security-opt apparmor=unconfined -v /run/nginx.pid:/nginx.pid:ro \
                 alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"' || true
             fi
             exit "$rc"
@@ -244,7 +244,7 @@ jobs:
           docker run --rm --cap-add=SYS_CHROOT \
             -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
             alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
-          docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
+          docker run --rm --pid=host --cap-add=KILL --security-opt apparmor=unconfined -v /run/nginx.pid:/nginx.pid:ro \
             alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"'
           sleep 2
           curl -fsS --max-time 8 -H "Host: $DOMAIN" http://127.0.0.1/health
@@ -314,7 +314,7 @@ jobs:
           docker run --rm --cap-add=SYS_CHROOT \
             -v /:/host:ro -v "$NGINX_TEST_PID:/host/run/nginx.pid:rw" -v /var/log/nginx:/host/var/log/nginx:rw \
             alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
-          docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
+          docker run --rm --pid=host --cap-add=KILL --security-opt apparmor=unconfined -v /run/nginx.pid:/nginx.pid:ro \
             alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"'
           sleep 2
           curl -kfsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/health"
