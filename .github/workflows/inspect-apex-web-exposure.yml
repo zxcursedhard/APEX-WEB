@@ -75,6 +75,16 @@ jobs:
           ls -la /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null || true
           echo "EXISTING_APEX_AI_HTTPS_HEALTH:"
           curl -fsS --max-time 10 https://apeiai.duckdns.org/health || true
+          echo "NGINX_AND_PROXY_PROCESSES:"
+          ps -eo pid,comm,args | grep -E "[n]ginx|[c]addy|[h]aproxy" | head -40 || true
+          echo "ACTIVE_CADDY_CONFIG:"
+          docker exec together-caddy-1 cat /etc/caddy/Caddyfile 2>/dev/null || true
+          echo "ACTIVE_CADDY_NETWORKS:"
+          docker inspect together-caddy-1 --format '{{range $name, $network := .NetworkSettings.Networks}}{{$name}} {{end}}' 2>/dev/null || true
+          echo "EXISTING_APEX_AI_HTTPS_STATUS:"
+          curl -sS -o /tmp/apex-ai-health.out -w "HTTP_STATUS=%{http_code} TLS_VERIFY=%{ssl_verify_result}\n" --max-time 10 https://apeiai.duckdns.org/health || true
+          cat /tmp/apex-ai-health.out 2>/dev/null || true
+          rm -f /tmp/apex-ai-health.out
           echo "REVERSE_PROXY_CONTAINER_METADATA:"
           for name in $(docker ps --format '{{.Names}}' | grep -Ei 'caddy|nginx|traefik' || true); do
             echo "CONTAINER=$name"
