@@ -1,0 +1,38 @@
+name: Diagnose APEX WEB SSH
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/diagnose-ssh.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check key fingerprint and SSH authentication (read-only)
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
+          chmod 600 ~/.ssh/apex_web_key
+          echo "Private key fingerprint:"
+          ssh-keygen -y -f ~/.ssh/apex_web_key > "$RUNNER_TEMP/derived.pub"
+          ssh-keygen -lf "$RUNNER_TEMP/derived.pub"
+          echo "Expected authorized public key fingerprint:"
+          printf '%s\\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKS9P4c3W1sYTgYC+sIWktjsyGHppx/2+rgEXAT9BsVl apex-web-deploy' > "$RUNNER_TEMP/expected.pub"
+          ssh-keygen -lf "$RUNNER_TEMP/expected.pub"
+          diff -q <(awk '{print $1, $2}' "$RUNNER_TEMP/derived.pub") <(awk '{print $1, $2}' "$RUNNER_TEMP/expected.pub")
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          echo "Attempting read-only SSH identity check:"
+          ssh -vvv -i ~/.ssh/apex_web_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o ConnectTimeout=15 "$SSH_USER@$SSH_HOST" 'printf "AUTHENTICATED\\n"; id; printf "HOME=%s\\n" "$HOME"; ssh-keygen -lf "$HOME/.ssh/authorized_keys" 2>/dev/null || true'
