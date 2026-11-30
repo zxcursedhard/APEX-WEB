@@ -18,34 +18,34 @@ jobs:
 
       - name: Validate deployment secrets
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
-          test -n "$VPS_HOST" || { echo "Missing VPS_HOST"; exit 1; }
-          test -n "$VPS_USER" || { echo "Missing VPS_USER"; exit 1; }
-          test -n "$VPS_SSH_KEY" || { echo "Missing VPS_SSH_KEY"; exit 1; }
+          test -n "$SSH_HOST" || { echo "Missing SSH_HOST"; exit 1; }
+          test -n "$SSH_USER" || { echo "Missing SSH_USER"; exit 1; }
+          test -n "$SSH_PRIVATE_KEY" || { echo "Missing SSH_PRIVATE_KEY"; exit 1; }
 
       - name: Configure SSH
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/apex_web_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
-          PORT="${VPS_PORT:-22}"
-          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
       - name: Deploy in isolated directory and port
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
-          PORT="${VPS_PORT:-22}"
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
+          PORT="${SSH_PORT:-22}"
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
           set -Eeuo pipefail
 
           APP_DIR="/opt/apex-web"
@@ -66,9 +66,9 @@ jobs:
           REMOTE
 
           tar --exclude=.git -czf /tmp/apex-web-deploy.tgz .
-          scp -i ~/.ssh/apex_web_key -P "$PORT" -o BatchMode=yes /tmp/apex-web-deploy.tgz "$VPS_USER@$VPS_HOST:/tmp/apex-web-deploy.tgz"
+          scp -i ~/.ssh/apex_web_key -P "$PORT" -o BatchMode=yes /tmp/apex-web-deploy.tgz "$SSH_USER@$SSH_HOST:/tmp/apex-web-deploy.tgz"
 
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
           set -Eeuo pipefail
           APP_DIR="/opt/apex-web"
           mkdir -p "$APP_DIR"
