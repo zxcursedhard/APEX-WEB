@@ -57,6 +57,12 @@ jobs:
           ss -ltnH | awk '{print $4}' | grep -E ':(80|443|8080|8443|5088)$' || true
           echo "RELEVANT_RUNNING_CONTAINERS:"
           docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -Ei 'caddy|nginx|traefik|apex-web|crypto-radar' || true
+          echo "ALL_RUNNING_CONTAINERS:"
+          docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}'
+          echo "DOCKER_NETWORKS:"
+          docker network ls --format '{{.Name}}|{{.Driver}}'
+          echo "HOST_PROXY_SERVICES:"
+          for service in nginx caddy apache2 haproxy cloudflared; do state="$(systemctl is-active "$service" 2>/dev/null || true)"; echo "$service=$state"; done
           echo "REVERSE_PROXY_CONTAINER_METADATA:"
           for name in $(docker ps --format '{{.Names}}' | grep -Ei 'caddy|nginx|traefik' || true); do
             echo "CONTAINER=$name"
