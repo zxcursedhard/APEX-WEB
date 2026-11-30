@@ -1,0 +1,270 @@
+name: Configure APEX WEB HTTPS and Telegram Mini App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/configure-apex-web-https.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apex-web-https
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Validate secrets and domain
+        id: domain
+        env:
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$DUCKDNS_DOMAIN" || { echo "Missing DUCKDNS_DOMAIN"; exit 1; }
+          test -n "$DUCKDNS_TOKEN" || { echo "Missing DUCKDNS_TOKEN"; exit 1; }
+          test -n "$TELEGRAM_BOT_TOKEN" || { echo "Missing TELEGRAM_BOT_TOKEN"; exit 1; }
+          test -n "$SSH_HOST" || { echo "Missing SSH_HOST"; exit 1; }
+          test -n "$SSH_PRIVATE_KEY" || { echo "Missing SSH_PRIVATE_KEY"; exit 1; }
+          DOMAIN="${DUCKDNS_DOMAIN#https://}"
+          DOMAIN="${DOMAIN%/}"
+          case "$DOMAIN" in
+            *.duckdns.org) ;;
+            *) DOMAIN="$DOMAIN.duckdns.org" ;;
+          esac
+          [[ "$DOMAIN" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.duckdns\.org$ ]] || { echo "Invalid DuckDNS domain format"; exit 1; }
+          echo "domain=$DOMAIN" >> "$GITHUB_OUTPUT"
+          echo "APEX_WEB_DOMAIN=$DOMAIN"
+
+      - name: Configure SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
+          chmod 600 ~/.ssh/apex_web_key
+          ssh-keygen -y -f ~/.ssh/apex_web_key >/dev/null
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Add isolated Nginx route and issue HTTPS certificate
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          DOMAIN: ${{ steps.domain.outputs.domain }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          PORT="${SSH_PORT:-22}"
+          DOMAIN_B64="$(printf '%s' "$DOMAIN" | base64 -w0)"
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "deploy@$SSH_HOST" "DOMAIN_B64='$DOMAIN_B64' bash -se" <<'REMOTE'
+          set -Eeuo pipefail
+          DOMAIN="$(printf '%s' "$DOMAIN_B64" | base64 -d)"
+          [[ "$DOMAIN" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.duckdns\.org$ ]] || { echo "Invalid domain"; exit 20; }
+
+          command -v docker >/dev/null
+          docker info >/dev/null
+          docker compose version >/dev/null
+          docker inspect apex-web >/dev/null
+          PROJECT="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project" }}')"
+          test "$PROJECT" = "apex-web" || { echo "Refusing to route to a container outside Compose project apex-web"; exit 21; }
+          curl -fsS --max-time 5 http://127.0.0.1:5088/health
+          echo
+          test "$(systemctl is-active nginx 2>/dev/null || true)" = "active" || { echo "Host Nginx is not active"; exit 22; }
+          test -s /run/nginx.pid || { echo "Nginx master PID file not found"; exit 23; }
+          NGINX_PID="$(cat /run/nginx.pid)"
+          ps -p "$NGINX_PID" -o args= | grep -q 'nginx: master process' || { echo "Nginx PID did not match a master process"; exit 24; }
+
+          SERVER_IPV4="$(curl -4fsS --max-time 10 https://api.ipify.org)"
+          DOMAIN_IPV4="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1 {print $1}')"
+          test -n "$DOMAIN_IPV4" && test "$SERVER_IPV4" = "$DOMAIN_IPV4" || {
+            echo "DuckDNS does not resolve to this VPS. Expected server IPv4=$SERVER_IPV4, resolved=$DOMAIN_IPV4"
+            exit 25
+          }
+          echo "DUCKDNS_POINTS_TO_THIS_VPS=YES"
+
+          SECURITY_OPTIONS="$(docker info --format '{{json .SecurityOptions}}')"
+          echo "DOCKER_SECURITY_OPTIONS=$SECURITY_OPTIONS"
+          case "$SECURITY_OPTIONS" in
+            *rootless*|*userns*) echo "Refusing host configuration changes through rootless/user-namespace Docker"; exit 26 ;;
+          esac
+
+          docker image inspect alpine:3.20 >/dev/null 2>&1 || docker pull alpine:3.20
+          docker image inspect certbot/certbot:latest >/dev/null 2>&1 || docker pull certbot/certbot:latest
+
+          # Verify that a narrowly scoped helper can execute the host's Nginx test binary.
+          docker run --rm --cap-add=SYS_CHROOT -v /:/host:ro alpine:3.20 \
+            sh -ec 'chroot /host /usr/bin/id -u | grep -qx 0'
+          docker run --rm --cap-add=SYS_CHROOT \
+            -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
+            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
+
+          # Do not overwrite another site's configuration or touch APEX-AI.
+          if grep -R -l -F "$DOMAIN" /etc/nginx 2>/dev/null | grep -v '^/etc/nginx/sites-available/apex-web$' | grep -v '^/etc/nginx/sites-enabled/apex-web$'; then
+            echo "Domain already appears in another Nginx config; refusing to alter it."
+            exit 27
+          fi
+          if [ -e /etc/nginx/sites-available/apex-web ] && ! grep -Fq "server_name $DOMAIN;" /etc/nginx/sites-available/apex-web; then
+            echo "Existing /etc/nginx/sites-available/apex-web belongs to another configuration; refusing to overwrite."
+            exit 28
+          fi
+
+          BACKUP="$HOME/apex-web-https-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          mkdir -m 700 "$BACKUP"
+          HAD_SITE=0
+          HAD_LINK=0
+          if [ -e /etc/nginx/sites-available/apex-web ] || [ -L /etc/nginx/sites-available/apex-web ]; then
+            cp -a /etc/nginx/sites-available/apex-web "$BACKUP/site"
+            HAD_SITE=1
+          fi
+          if [ -e /etc/nginx/sites-enabled/apex-web ] || [ -L /etc/nginx/sites-enabled/apex-web ]; then
+            cp -a /etc/nginx/sites-enabled/apex-web "$BACKUP/link"
+            HAD_LINK=1
+          fi
+          printf '%s\n' "$HAD_SITE" > "$BACKUP/had-site"
+          printf '%s\n' "$HAD_LINK" > "$BACKUP/had-link"
+          echo "NGINX_BACKUP=$BACKUP"
+
+          CHANGE_STARTED=0
+          rollback() {
+            rc=$?
+            trap - ERR
+            if [ "$CHANGE_STARTED" = "1" ]; then
+              echo "Configuration failed; restoring only the prior APEX-WEB Nginx site."
+              docker run --rm \
+                -v /etc/nginx/sites-available:/sites-available \
+                -v /etc/nginx/sites-enabled:/sites-enabled \
+                -v "$BACKUP:/backup:ro" \
+                -e HAD_SITE="$HAD_SITE" -e HAD_LINK="$HAD_LINK" \
+                alpine:3.20 sh -ec '
+                  rm -f /sites-available/apex-web /sites-enabled/apex-web
+                  if [ "$HAD_SITE" = "1" ]; then cp -a /backup/site /sites-available/apex-web; fi
+                  if [ "$HAD_LINK" = "1" ]; then cp -a /backup/link /sites-enabled/apex-web; fi
+                ' || true
+              docker run --rm --cap-add=SYS_CHROOT \
+                -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
+                alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t' && \
+              docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
+                alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"' || true
+            fi
+            exit "$rc"
+          }
+          trap rollback ERR
+          CHANGE_STARTED=1
+
+          cat > "$HOME/apex-web-http.conf" <<EOF
+          server {
+              listen 80;
+              server_name $DOMAIN;
+
+              location ^~ /.well-known/acme-challenge/ {
+                  root /var/www/certbot;
+                  default_type text/plain;
+                  try_files \$uri =404;
+              }
+
+              location / {
+                  proxy_pass http://127.0.0.1:5088;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host \$host;
+                  proxy_set_header X-Real-IP \$remote_addr;
+                  proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto \$scheme;
+              }
+          }
+          EOF
+
+          docker run --rm \
+            -v /etc/nginx/sites-available:/sites-available \
+            -v /etc/nginx/sites-enabled:/sites-enabled \
+            -v /var/www:/var-www \
+            -v "$HOME/apex-web-http.conf:/input:ro" \
+            alpine:3.20 sh -ec '
+              cp /input /sites-available/apex-web
+              chmod 644 /sites-available/apex-web
+              ln -sfn ../sites-available/apex-web /sites-enabled/apex-web
+              mkdir -p /var-www/certbot/.well-known/acme-challenge
+            '
+
+          docker run --rm --cap-add=SYS_CHROOT \
+            -v /:/host:ro -v /var/log/nginx:/host/var/log/nginx:rw \
+            alpine:3.20 sh -ec 'chroot /host /usr/sbin/nginx -t'
+          docker run --rm --pid=host -v /run/nginx.pid:/nginx.pid:ro \
+            alpine:3.20 sh -ec 'kill -HUP "$(cat /nginx.pid)"'
+          sleep 2
+          curl -fsS --max-time 8 -H "Host: $DOMAIN" http://127.0.0.1/health
+          echo
+
+          docker run --rm \
+            -v /etc/letsencrypt:/etc/letsencrypt \
+            -v /var/lib/letsencrypt:/var/lib/letsencrypt \
+            -v /var/log/letsencrypt:/var/log/letsencrypt \
+            -v /var/www/certbot:/var/www/certbot \
+            certbot/certbot:latest certonly \
+            --webroot -w /var/www/certbot \
+            -d "$DOMAIN" --cert-name "$DOMAIN" \
+            --agree-tos --register-unsafely-without-email \
+            --non-interactive --preferred-challenges http --keep-until-expiring
+
+          docker run --rm \
+            -v /etc/nginx/sites-available:/sites-available \
+            -v /etc/nginx/sites-enabled:/sites-enabled \
+            -v "$HOME/apex-web-https.conf:/input:ro" \
+            alpine:3.20 sh -ec '
+              cp /input /sites-available/apex-web
+              chmod 644 /sites-available/apex-web
+            '
+          REMOTE
+
+      - name: Verify public HTTPS and connect Telegram Mini App menu
+        env:
+          DOMAIN: ${{ steps.domain.outputs.domain }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_URL="https://$DOMAIN"
+          echo "Checking public HTTPS..."
+          curl -fsS --max-time 25 "$BASE_URL/health" | tee "$RUNNER_TEMP/apex-web-health.json"
+          echo
+          curl -fsS --max-time 25 "$BASE_URL/api/cameras" | jq -e '.ok == true and (.cameras | length > 0)' >/dev/null
+          echo "PUBLIC_HTTPS=OK"
+          echo "CAMERA_API=OK"
+
+          BOT_API="https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN"
+          ME="$(curl -fsS --max-time 20 "$BOT_API/getMe")"
+          echo "$ME" | jq -e '.ok == true and .result.is_bot == true' >/dev/null
+          BOT_USERNAME="$(echo "$ME" | jq -r '.result.username')"
+          echo "TELEGRAM_BOT=@$BOT_USERNAME"
+
+          CURRENT="$(curl -fsS --max-time 20 "$BOT_API/getChatMenuButton")"
+          MENU_TYPE="$(echo "$CURRENT" | jq -r '.result.type // "default"')"
+          MENU_URL="$(echo "$CURRENT" | jq -r '.result.web_app.url // ""')"
+          WEBAPP_URL="$BASE_URL/"
+          if [ "$MENU_TYPE" = "default" ] || { [ "$MENU_TYPE" = "web_app" ] && [ "$MENU_URL" = "$WEBAPP_URL" ]; }; then
+            BODY="$(jq -nc --arg url "$WEBAPP_URL" '{menu_button:{type:"web_app",text:"APEX WEB",web_app:{url:$url}}}')"
+            RESULT="$(curl -fsS --max-time 20 -X POST "$BOT_API/setChatMenuButton" \
+              -H 'Content-Type: application/json' --data "$BODY")"
+            echo "$RESULT" | jq -e '.ok == true and .result == true' >/dev/null
+            echo "TELEGRAM_MINI_APP_MENU=CONNECTED"
+          else
+            echo "TELEGRAM_MINI_APP_MENU=UNCHANGED_EXISTING_CUSTOM_BUTTON"
+            echo "Existing menu button type is '$MENU_TYPE'; it was preserved."
+          fi
+
+          echo "APEX_WEB_READY_URL=$BASE_URL/"
