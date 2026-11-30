@@ -127,14 +127,15 @@
         player.appendChild(video);
         video.addEventListener('error',()=>showPlayerError('Браузер не смог открыть видеопоток. Проверь оригинальный источник.',camera),{once:true});
         if(window.Hls&&Hls.isSupported()){
+          let networkRetries=0,mediaRetries=0;
           currentHls=new Hls({enableWorker:true,lowLatencyMode:true,backBufferLength:30,maxBufferLength:30});
           currentHls.loadSource(url);currentHls.attachMedia(video);
           currentHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
           currentHls.on(Hls.Events.ERROR,(event,data)=>{
             if(data.fatal){
-              if(data.type===Hls.ErrorTypes.NETWORK_ERROR){currentHls.startLoad();return}
-              if(data.type===Hls.ErrorTypes.MEDIA_ERROR){currentHls.recoverMediaError();return}
-              showPlayerError('Источник не разрешил воспроизведение в этом браузере (возможен CORS или отключённый поток).',camera);
+              if(data.type===Hls.ErrorTypes.NETWORK_ERROR&&networkRetries<2){networkRetries++;currentHls.startLoad();return}
+              if(data.type===Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<2){mediaRetries++;currentHls.recoverMediaError();return}
+              showPlayerError('Источник не ответил после повторных попыток или блокирует встроенное воспроизведение (CORS). Открой оригинал.',camera);
               currentHls?.destroy();currentHls=null;
             }
           });
