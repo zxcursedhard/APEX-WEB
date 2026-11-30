@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
   <style>
     :root{--bg:#090d12;--panel:rgba(13,18,25,.94);--line:rgba(255,255,255,.09);--muted:#84909c;--green:#00e88b;--text:#eef3f6;--red:#ff6677}
     *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
@@ -89,47 +89,54 @@
     <p class="hint" id="cameraHint">Потоки публикуют владельцы камер. Если источник отключён или запрещает встраивание, открой его напрямую.</p>
   </section>
   <div class="toast" id="toast"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     const tg = window.Telegram?.WebApp;
     const $=id=>document.getElementById(id);
     try { tg?.ready(); tg?.expand(); } catch(e) {}
-    const map = L.map('map',{zoomControl:false,worldCopyJump:true}).setView([22,5],2);
-    const hybridBase=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri — Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
-    const hybridLabels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundary_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:1,attribution:'Labels © Esri'});
-    const streetBase=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap contributors'});
+    let map=null, clusters=null, hybridBase=null, hybridLabels=null, streetBase=null;
     let activeMapMode='hybrid', tileFallbackUsed=false;
+    const icon = window.L ? L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[16,16],iconAnchor:[8,8]}) : null;
     function setMapMode(mode){
+      if(!map||!hybridBase||!hybridLabels||!streetBase){notify('Картографическая библиотека не загрузилась; фильтры камер остаются доступны');return}
       map.removeLayer(hybridBase);map.removeLayer(hybridLabels);map.removeLayer(streetBase);
       activeMapMode=mode;
       if(mode==='hybrid'){hybridBase.addTo(map);hybridLabels.addTo(map);$('mapMode').textContent='ГИБРИД'}
       else{streetBase.addTo(map);$('mapMode').textContent='КАРТА'}
     }
-    let hybridTileErrors=0;
-    let hybridFallbackTimer=null;
-    hybridBase.on('tileload',()=>{if(hybridFallbackTimer){clearTimeout(hybridFallbackTimer);hybridFallbackTimer=null}});
-    hybridBase.on('tileerror',()=>{
-      hybridTileErrors++;
-      if(activeMapMode==='hybrid'&&hybridTileErrors>=4&&!tileFallbackUsed){
-        tileFallbackUsed=true;
-        setMapMode('street');
-        setTimeout(()=>notify('Спутник недоступен — включена обычная карта'),250);
-      }
-    });
-    setMapMode('hybrid');
-    hybridFallbackTimer=setTimeout(()=>{
-      if(activeMapMode==='hybrid'&&!tileFallbackUsed){
-        tileFallbackUsed=true;
-        setMapMode('street');
-        setTimeout(()=>notify('Спутниковые снимки не загрузились. Переключил на обычную карту.'),250);
-      }
-    },12000);
-    const clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
-    map.addLayer(clusters);
-    const icon = L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[16,16],iconAnchor:[8,8]});
+    function initMap(){
+      if(!window.L){console.error('Leaflet library unavailable');return}
+      try{
+        map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([22,5],2);
+        hybridBase=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri — Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
+        hybridLabels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundary_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:1,attribution:'Labels © Esri'});
+        streetBase=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap contributors'});
+        hybridBase.on('tileload',()=>{if(window.hybridFallbackTimer){clearTimeout(window.hybridFallbackTimer);window.hybridFallbackTimer=null}});
+        let hybridTileErrors=0;
+        hybridBase.on('tileerror',()=>{
+          hybridTileErrors++;
+          if(activeMapMode==='hybrid'&&hybridTileErrors>=4&&!tileFallbackUsed){
+            tileFallbackUsed=true;setMapMode('street');
+            setTimeout(()=>notify('Спутник недоступен — включена обычная карта'),250);
+          }
+        });
+        setMapMode('hybrid');
+        window.hybridFallbackTimer=setTimeout(()=>{
+          if(activeMapMode==='hybrid'&&!tileFallbackUsed){
+            tileFallbackUsed=true;setMapMode('street');
+            setTimeout(()=>notify('Спутниковые снимки не загрузились. Переключил на обычную карту.'),250);
+          }
+        },12000);
+        if(window.L.markerClusterGroup){
+          clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
+          map.addLayer(clusters);
+        }
+      }catch(error){console.error('Map initialization failed:',error);map=null;clusters=null}
+    }
+    initMap();
     let cameras=[], toastTimer, currentHls=null, searchTimer=null, imageRefreshTimer=null;
     function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
     function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
@@ -203,17 +210,23 @@
     function fillCityFilter(){
       const country=$('countryFilter').value;
       const selected=$('cityFilter').value;
-      const cities=[...new Set(cameras.filter(c=>(!country||c.country===country)&&c.city).map(c=>c.city))].sort((a,b)=>a.localeCompare(b,'ru'));
+      const cities=[...new Set(cameras.filter(c=>(!country||c.country===country)&&c.city&&c.city!=='Worldwide').map(c=>c.city))].sort((a,b)=>a.localeCompare(b,'ru'));
       $('cityFilter').innerHTML='<option value="">Все города ('+cities.length+')</option>'+cities.map(city=>'<option value="'+escapeHtml(city)+'">'+escapeHtml(city)+'</option>').join('');
       if(cities.includes(selected))$('cityFilter').value=selected;
     }
+    function countryLabel(value){
+      const code=String(value||'').trim().toUpperCase();
+      const names={DE:'Германия',US:'США',ID:'Индонезия',TH:'Таиланд',NO:'Норвегия',TW:'Тайвань',UA:'Украина',GB:'Великобритания',FR:'Франция',IT:'Италия',ES:'Испания',NL:'Нидерланды',PL:'Польша',CZ:'Чехия',AT:'Австрия',CH:'Швейцария',BE:'Бельгия',DK:'Дания',SE:'Швеция',FI:'Финляндия',PT:'Португалия',GR:'Греция',TR:'Турция',JP:'Япония',KR:'Южная Корея',CN:'Китай',IN:'Индия',BR:'Бразилия',CA:'Канада',AU:'Австралия',NZ:'Новая Зеландия',MX:'Мексика',AR:'Аргентина',CL:'Чили',SG:'Сингапур',MY:'Малайзия',PH:'Филиппины',VN:'Вьетнам',IE:'Ирландия',IS:'Исландия'};
+      return names[code]||value;
+    }
     function fillFilters(data){
-      $('countryFilter').innerHTML='<option value="">Все страны</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
+      $('countryFilter').innerHTML='<option value="">Все страны ('+(data.countries||[]).length+')</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(countryLabel(c))+'</option>').join('');
       $('categoryFilter').innerHTML='<option value="">Все категории</option>'+(data.categories||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
       $('countryCount').textContent=(data.countries||[]).length;
       fillCityFilter();
     }
     function renderCameras(items){
+      if(!map||!clusters||!icon){$('cameraCount').textContent=items.length.toLocaleString('ru-RU');return}
       clusters.clearLayers();
       const bounds=[];
       const fragment=[];
@@ -256,8 +269,9 @@
     $('countryFilter').addEventListener('change',()=>{fillCityFilter();applyFilters()});$('cityFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',applyFilters);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
     $('mapMode').onclick=()=>setMapMode(activeMapMode==='hybrid'?'street':'hybrid');
-    $('zoomIn').onclick=()=>map.zoomIn();$('zoomOut').onclick=()=>map.zoomOut();
+    $('zoomIn').onclick=()=>map?.zoomIn();$('zoomOut').onclick=()=>map?.zoomOut();
     $('locate').onclick=()=>{
+      if(!map){notify('Карта не загрузилась; попробуй обновить страницу');return}
       if(!navigator.geolocation){notify('Геолокация не поддерживается');return}
       navigator.geolocation.getCurrentPosition(pos=>map.flyTo([pos.coords.latitude,pos.coords.longitude],10,{duration:1}),()=>notify('Не удалось определить местоположение'),{enableHighAccuracy:true,timeout:9000});
     };
