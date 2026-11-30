@@ -61,7 +61,8 @@
     </label>
     <div class="live-pill"><i class="dot"></i> PUBLIC CAMERA NETWORK</div>
     <select class="filter" id="countryFilter" aria-label="Страна"><option value="">Все страны</option></select>
-    <select class="filter" id="categoryFilter" aria-label="Тип камеры"><option value="">Все категории</option></select>
+    <select class="filter" id="categoryFilter" aria-label="Категория"><option value="">Все категории</option></select>
+    <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="">Видео и снимки</option><option value="video">Только видео</option><option value="image">Только снимки</option></select>
   </div>
   <div class="side-tools">
     <button class="tool" id="locate" title="Моё местоположение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
@@ -186,8 +187,10 @@
       const q=$('search').value.trim().toLocaleLowerCase();
       const country=$('countryFilter').value;
       const category=$('categoryFilter').value;
+      const stream=$('streamFilter').value;
       const found=cameras.filter(c=>
         (!country||c.country===country)&&(!category||c.category===category)&&
+        (!stream||(stream==='image'?c.stream_type==='image':c.stream_type!=='image'))&&
         (!q||(c.name+' '+c.city+' '+c.country+' '+c.category).toLocaleLowerCase().includes(q))
       );
       renderCameras(found);
@@ -205,7 +208,7 @@
       }catch(error){console.error(error);$('cameraCount').textContent='—';notify('Не удалось загрузить каталог камер. Обнови страницу позже.')}
     }
     $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
-    $('countryFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);
+    $('countryFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',applyFilters);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
     $('zoomIn').onclick=()=>map.zoomIn();$('zoomOut').onclick=()=>map.zoomOut();
     $('locate').onclick=()=>{
