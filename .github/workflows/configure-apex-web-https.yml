@@ -73,7 +73,7 @@ jobs:
           SERVER_IPV4="$(ssh -i ~/.ssh/apex_web_key -p "$PORT" \
             -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
             "deploy@$SSH_HOST" 'curl -4fsS --max-time 10 https://api.ipify.org')"
-          [[ "$SERVER_IPV4" =~ ^([0-9]{1,3}\\.){3}[0-9]{1,3}$ ]] || { echo "Could not determine VPS public IPv4"; exit 1; }
+          [[ "$SERVER_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { echo "Could not determine VPS public IPv4"; exit 1; }
           DUCKDNS_SUBDOMAIN="${DOMAIN%.duckdns.org}"
           RESPONSE="$(curl -fsS --max-time 20 --get \
             --data-urlencode "domains=$DUCKDNS_SUBDOMAIN" \
