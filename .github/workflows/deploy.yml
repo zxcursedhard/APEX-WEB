@@ -35,7 +35,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -p ~/.ssh
-          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
 
           eval "$(ssh-agent -s)"
@@ -47,7 +47,7 @@ jobs:
           if [ -n "${SSH_PASSPHRASE:-}" ]; then
             cat > "$RUNNER_TEMP/ssh-askpass" <<'ASKPASS'
           #!/bin/sh
-          printf '%s\\n' "$SSH_PASSPHRASE"
+          printf '%s\n' "$SSH_PASSPHRASE"
           ASKPASS
             chmod 700 "$RUNNER_TEMP/ssh-askpass"
             SSH_ASKPASS="$RUNNER_TEMP/ssh-askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh-add ~/.ssh/apex_web_key </dev/null
