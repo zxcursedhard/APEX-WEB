@@ -60,6 +60,41 @@ jobs:
           PORT="${SSH_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
+      - name: Point only the APEX WEB DuckDNS record to this VPS
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DOMAIN: ${{ steps.domain.outputs.domain }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          PORT="${SSH_PORT:-22}"
+          SERVER_IPV4="$(ssh -i ~/.ssh/apex_web_key -p "$PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "deploy@$SSH_HOST" 'curl -4fsS --max-time 10 https://api.ipify.org')"
+          [[ "$SERVER_IPV4" =~ ^([0-9]{1,3}\\.){3}[0-9]{1,3}$ ]] || { echo "Could not determine VPS public IPv4"; exit 1; }
+          DUCKDNS_SUBDOMAIN="${DOMAIN%.duckdns.org}"
+          RESPONSE="$(curl -fsS --max-time 20 --get \
+            --data-urlencode "domains=$DUCKDNS_SUBDOMAIN" \
+            --data-urlencode "token=$DUCKDNS_TOKEN" \
+            --data-urlencode "ip=$SERVER_IPV4" \
+            https://www.duckdns.org/update)"
+          test "$RESPONSE" = "OK" || { echo "DuckDNS update failed"; exit 2; }
+          echo "DUCKDNS_UPDATE=OK"
+          echo "VPS_IPV4=$SERVER_IPV4"
+          RESOLVED=""
+          for attempt in $(seq 1 24); do
+            RESOLVED="$(curl -fsS --max-time 8 "https://dns.google/resolve?name=$DOMAIN&type=A" | jq -r '.Answer[]? | select(.type==1) | .data' | head -n1 || true)"
+            if [ "$RESOLVED" = "$SERVER_IPV4" ]; then break; fi
+            sleep 5
+          done
+          test "$RESOLVED" = "$SERVER_IPV4" || {
+            echo "DuckDNS propagation did not complete; expected VPS IP, got '${RESOLVED:-no A record}'"
+            exit 3
+          }
+          echo "DUCKDNS_POINTS_TO_THIS_VPS=YES"
+
       - name: Add isolated Nginx route and issue HTTPS certificate
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
