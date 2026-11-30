@@ -99,7 +99,7 @@
     const clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
     map.addLayer(clusters);
     const icon = L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[16,16],iconAnchor:[8,8]});
-    let cameras=[], toastTimer, currentHls=null, searchTimer=null;
+    let cameras=[], toastTimer, currentHls=null, searchTimer=null, imageRefreshTimer=null;
     const $=id=>document.getElementById(id);
     function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
     function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
@@ -110,6 +110,7 @@
     }
     function clearPlayer(){
       if(currentHls){try{currentHls.destroy()}catch(e){}currentHls=null}
+      if(imageRefreshTimer){clearInterval(imageRefreshTimer);imageRefreshTimer=null}
       $('player').innerHTML='';
     }
     function openCamera(camera){
@@ -153,7 +154,11 @@
         player.appendChild(image);
         if(camera.stream_type==='image'){
           $('cameraStatus').textContent='ОБНОВЛЯЕМЫЙ СНИМОК';
-          $('cameraHint').textContent='Это публичная камера со снимком, а не видеопоток. Частота обновления зависит от оператора источника.';
+          $('cameraHint').textContent='Это публичная камера со снимком, а не видеопоток. Изображение обновляется раз в минуту, если источник разрешает повторную загрузку.';
+          imageRefreshTimer=setInterval(()=>{
+            const separator=url.includes('?')?'&':'?';
+            image.src=url+separator+'apex_refresh='+Date.now();
+          },60000);
         }
       }else if(camera.stream_type==='youtube'&&camera.youtube_id){
         const iframe=document.createElement('iframe');
