@@ -14,7 +14,7 @@
   <style>
     :root{--bg:#090d12;--panel:rgba(13,18,25,.94);--line:rgba(255,255,255,.09);--muted:#84909c;--green:#00e88b;--text:#eef3f6;--red:#ff6677}
     *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
-    #map{position:absolute;inset:0;background:#090d12}.leaflet-control-attribution{display:none!important}.leaflet-control-zoom{display:none}
+    #map{position:absolute;inset:0;background:#090d12}.leaflet-control-attribution{display:block!important;max-width:70vw;background:rgba(8,12,17,.78)!important;color:#b8c2ca!important;font:9px Inter,system-ui,sans-serif!important;padding:4px 7px!important;border-radius:7px 0 0 0!important;backdrop-filter:blur(8px)}.leaflet-control-attribution a{color:#d7e2e8!important}.leaflet-control-zoom{display:none}
     .topbar{position:absolute;z-index:500;top:14px;left:14px;right:14px;display:flex;align-items:center;gap:9px;pointer-events:none}
     .brand,.search,.live-pill,.filter{pointer-events:auto;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(18px);box-shadow:0 12px 40px #0006}
     .brand{height:46px;padding:0 13px;border-radius:13px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:800;letter-spacing:.13em;white-space:nowrap}
@@ -26,7 +26,7 @@
     .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);flex:none}
     .side-tools{position:absolute;z-index:500;right:14px;top:76px;display:flex;flex-direction:column;gap:8px}
     .tool{width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);display:grid;place-items:center;backdrop-filter:blur(15px);cursor:pointer;font-size:18px}
-    .tool:active{transform:scale(.96)}.tool svg{width:18px;height:18px}
+    .tool:active{transform:scale(.96)}.tool svg{width:18px;height:18px}.tool.map-mode{font:700 9px Inter;letter-spacing:.02em;width:58px;padding:0 4px;color:#00e88b}
     .bottom-info{position:absolute;z-index:450;left:14px;bottom:15px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);backdrop-filter:blur(16px);font-size:10px;color:var(--muted);display:flex;gap:15px;max-width:calc(100% - 28px)}
     .bottom-info b{color:var(--text);font-weight:700}.bottom-info span{display:flex;align-items:center;gap:6px;white-space:nowrap}
     .pin{width:12px;height:12px;border:2px solid #07130d;background:var(--green);border-radius:50%;box-shadow:0 0 0 3px #00e88b33,0 0 15px #00e88b88}
@@ -65,6 +65,7 @@
     <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="">Видео и снимки</option><option value="video">Только видео</option><option value="image">Только снимки</option></select>
   </div>
   <div class="side-tools">
+    <button class="tool map-mode" id="mapMode" title="Переключить тип карты">ГИБРИД</button>
     <button class="tool" id="locate" title="Моё местоположение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
     <button class="tool" id="zoomIn" title="Приблизить">＋</button>
     <button class="tool" id="zoomOut" title="Отдалить">－</button>
@@ -95,7 +96,24 @@
     const tg = window.Telegram?.WebApp;
     try { tg?.ready(); tg?.expand(); } catch(e) {}
     const map = L.map('map',{zoomControl:false,worldCopyJump:true}).setView([22,5],2);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+    const hybridBase=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri — Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
+    const hybridLabels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundary_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:1,attribution:'Labels © Esri'});
+    const streetBase=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap contributors'});
+    let activeMapMode='hybrid', tileFallbackUsed=false;
+    function setMapMode(mode){
+      map.removeLayer(hybridBase);map.removeLayer(hybridLabels);map.removeLayer(streetBase);
+      activeMapMode=mode;
+      if(mode==='hybrid'){hybridBase.addTo(map);hybridLabels.addTo(map);$('mapMode').textContent='ГИБРИД'}
+      else{streetBase.addTo(map);$('mapMode').textContent='КАРТА'}
+    }
+    hybridBase.on('tileerror',()=>{
+      if(activeMapMode==='hybrid'&&!tileFallbackUsed){
+        tileFallbackUsed=true;
+        notify('Спутниковые тайлы не ответили — переключаю на обычную карту');
+        setMapMode('street');
+      }
+    });
+    setMapMode('hybrid');
     const clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
     map.addLayer(clusters);
     const icon = L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[16,16],iconAnchor:[8,8]});
@@ -216,6 +234,7 @@
     $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
     $('countryFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',applyFilters);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
+    $('mapMode').onclick=()=>setMapMode(activeMapMode==='hybrid'?'street':'hybrid');
     $('zoomIn').onclick=()=>map.zoomIn();$('zoomOut').onclick=()=>map.zoomOut();
     $('locate').onclick=()=>{
       if(!navigator.geolocation){notify('Геолокация не поддерживается');return}
