@@ -34,3 +34,7 @@ The camera coordinates and YouTube IDs are starter entries. Public streams can c
 ## Telegram
 
 Configure the Mini App URL in BotFather after the app is reachable over HTTPS. Telegram Mini Apps require a public HTTPS URL.
+
+## Deployment health check
+
+The isolated APEX WEB service exposes its local health endpoint at `http://127.0.0.1:5088/health`.
