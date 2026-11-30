@@ -75,7 +75,10 @@ def _normalise_feature(feature):
     if props.get("source_url_requires"):
         return None
     name = (props.get("name") or props.get("display_name") or "Public camera").strip()
-    city = (props.get("display_name") or props.get("country_code") or "Worldwide").strip()
+    raw_name = (props.get("name") or props.get("display_name") or "").strip()
+    city = (props.get("city") or props.get("location") or "").strip()
+    if not city and "|" in raw_name:
+        city = raw_name.rsplit("|", 1)[-1].strip()
     country = (props.get("country_code") or "").upper()
     family = props.get("source_family") or "public_operator"
     stable = hashlib.sha1((family + "|" + stream_url).encode("utf-8")).hexdigest()[:14]
