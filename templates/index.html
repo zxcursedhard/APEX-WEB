@@ -3,45 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#0a0c10">
-  <title>APEX WEB — World Cameras</title>
+  <meta name="theme-color" content="#090d12">
+  <title>APEX WEB — Public World Cameras</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
   <style>
-    :root{--bg:#0a0c10;--panel:rgba(15,19,25,.92);--line:rgba(255,255,255,.09);--muted:#7d8996;--green:#00ff88;--text:#eef3f6}
+    :root{--bg:#090d12;--panel:rgba(13,18,25,.94);--line:rgba(255,255,255,.09);--muted:#84909c;--green:#00e88b;--text:#eef3f6;--red:#ff6677}
     *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
-    #map{position:absolute;inset:0;background:#0a0c10}.leaflet-control-attribution{display:none!important}.leaflet-control-zoom{display:none}
-    .topbar{position:absolute;z-index:500;top:16px;left:16px;right:16px;display:flex;align-items:center;gap:12px;pointer-events:none}
-    .brand,.search,.live-pill,.locate{pointer-events:auto;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(18px);box-shadow:0 12px 40px #0006}
-    .brand{height:48px;padding:0 15px;border-radius:14px;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;letter-spacing:.12em;white-space:nowrap}
-    .brand-mark{width:24px;height:24px;border:2px solid var(--green);transform:rotate(45deg);display:grid;place-items:center;border-radius:5px}.brand-mark:after{content:"";width:8px;height:8px;background:var(--green);border-radius:2px}
-    .search{height:48px;flex:1;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:14px;min-width:0}.search svg{flex:none;color:var(--muted)}
-    .search input{width:100%;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:500 13px Inter}.search input::placeholder{color:#697581}
-    .live-pill{height:40px;padding:0 13px;border-radius:12px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;white-space:nowrap}
-    .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
-    .side-tools{position:absolute;z-index:500;right:16px;top:82px;display:flex;flex-direction:column;gap:9px}
-    .tool{width:44px;height:44px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);display:grid;place-items:center;backdrop-filter:blur(15px);cursor:pointer}
+    #map{position:absolute;inset:0;background:#090d12}.leaflet-control-attribution{display:none!important}.leaflet-control-zoom{display:none}
+    .topbar{position:absolute;z-index:500;top:14px;left:14px;right:14px;display:flex;align-items:center;gap:9px;pointer-events:none}
+    .brand,.search,.live-pill,.filter{pointer-events:auto;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(18px);box-shadow:0 12px 40px #0006}
+    .brand{height:46px;padding:0 13px;border-radius:13px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:800;letter-spacing:.13em;white-space:nowrap}
+    .brand-mark{width:22px;height:22px;border:2px solid var(--green);transform:rotate(45deg);display:grid;place-items:center;border-radius:5px}.brand-mark:after{content:"";width:7px;height:7px;background:var(--green);border-radius:2px}
+    .search{height:46px;flex:1;display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:13px;min-width:120px}.search svg{flex:none;color:var(--muted)}
+    .search input{width:100%;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:500 12px Inter}.search input::placeholder{color:#697581}
+    .filter{height:46px;border-radius:13px;padding:0 10px;color:var(--text);font:500 11px Inter;outline:0;max-width:145px}.filter option{background:#111820}
+    .live-pill{height:38px;padding:0 12px;border-radius:11px;display:flex;align-items:center;gap:8px;font-size:10px;font-weight:700;white-space:nowrap;color:#c9d5dc}
+    .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);flex:none}
+    .side-tools{position:absolute;z-index:500;right:14px;top:76px;display:flex;flex-direction:column;gap:8px}
+    .tool{width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);display:grid;place-items:center;backdrop-filter:blur(15px);cursor:pointer;font-size:18px}
     .tool:active{transform:scale(.96)}.tool svg{width:18px;height:18px}
-    .bottom-info{position:absolute;z-index:450;left:16px;bottom:18px;padding:12px 15px;border:1px solid var(--line);border-radius:13px;background:var(--panel);backdrop-filter:blur(16px);font-size:11px;color:var(--muted);display:flex;gap:16px}
-    .bottom-info b{color:var(--text);font-weight:700}.bottom-info span{display:flex;align-items:center;gap:6px}
-    .pin{width:15px;height:15px;border:2px solid #07130d;background:var(--green);border-radius:50%;box-shadow:0 0 0 4px #00ff8833,0 0 18px #00ff8899}
-    .leaflet-marker-icon{background:transparent;border:0}
-    .sheet-backdrop{position:absolute;inset:0;z-index:800;background:#0008;opacity:0;pointer-events:none;transition:opacity .25s}
-    .sheet{position:absolute;z-index:810;left:0;right:0;bottom:0;max-height:88%;background:#0d1117;border:1px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding:10px 18px 24px;overflow:auto;box-shadow:0 -20px 70px #0009}
+    .bottom-info{position:absolute;z-index:450;left:14px;bottom:15px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);backdrop-filter:blur(16px);font-size:10px;color:var(--muted);display:flex;gap:15px;max-width:calc(100% - 28px)}
+    .bottom-info b{color:var(--text);font-weight:700}.bottom-info span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+    .pin{width:12px;height:12px;border:2px solid #07130d;background:var(--green);border-radius:50%;box-shadow:0 0 0 3px #00e88b33,0 0 15px #00e88b88}
+    .leaflet-marker-icon{background:transparent;border:0}.marker-cluster{background:rgba(0,232,139,.18)!important}.marker-cluster div{background:rgba(0,232,139,.86)!important;color:#06110b!important;font:800 11px Inter!important}
+    .sheet-backdrop{position:absolute;inset:0;z-index:800;background:#0009;opacity:0;pointer-events:none;transition:opacity .25s}
+    .sheet{position:absolute;z-index:810;left:0;right:0;bottom:0;max-height:88%;background:#0d1219;border:1px solid var(--line);border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);padding:10px 17px 22px;overflow:auto;box-shadow:0 -20px 70px #0009}
     .sheet.open{transform:translateY(0)}.sheet-backdrop.open{opacity:1;pointer-events:auto}
-    .handle{width:38px;height:4px;border-radius:8px;background:#3a424c;margin:0 auto 17px}
-    .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.eyebrow{font-size:10px;letter-spacing:.16em;color:var(--green);font-weight:800;text-transform:uppercase}
-    h2{font-size:20px;line-height:1.2;margin:6px 0 4px}.sub{font-size:12px;color:var(--muted)}
-    .close{width:34px;height:34px;border:1px solid var(--line);border-radius:11px;background:#171d25;color:#aab4bd;font-size:20px;cursor:pointer}
-    .player{margin-top:17px;width:100%;aspect-ratio:16/9;background:#050709;border:1px solid var(--line);border-radius:16px;overflow:hidden;position:relative}
-    .player iframe,.player video{width:100%;height:100%;border:0;display:block}.player-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:var(--muted);font-size:12px;text-align:center;padding:20px}
-    .player-empty strong{color:#e6edf3;font-size:13px}.camera-meta{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:10px}
-    .status{font-size:10px;color:var(--green);display:flex;align-items:center;gap:7px;font-weight:700}.open-source{color:var(--green);font-size:11px;text-decoration:none;border:1px solid #00ff8844;padding:9px 12px;border-radius:10px}
-    .hint{font-size:10px;color:#63707c;line-height:1.5;margin:13px 0 0}
-    .toast{position:absolute;z-index:900;left:50%;bottom:84px;transform:translate(-50%,12px);opacity:0;background:#171e26;border:1px solid var(--line);border-radius:12px;padding:11px 15px;font-size:12px;transition:.2s;pointer-events:none;white-space:nowrap}.toast.show{opacity:1;transform:translate(-50%,0)}
-    @media(min-width:700px){.sheet{left:auto;right:18px;bottom:18px;width:420px;max-height:calc(100% - 36px);border-radius:22px}.sheet-backdrop{display:none}.topbar{max-width:760px}.bottom-info{bottom:20px}}
-    @media(max-width:560px){.topbar{top:12px;left:12px;right:12px;gap:8px}.brand{height:44px;padding:0 11px;font-size:11px}.brand-mark{width:20px;height:20px}.live-pill{display:none}.search{height:44px}.side-tools{right:12px;top:68px}.bottom-info{left:12px;bottom:12px;padding:10px 12px}.sheet{padding-left:16px;padding-right:16px}}
+    .handle{width:38px;height:4px;border-radius:8px;background:#3a424c;margin:0 auto 15px}
+    .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.eyebrow{font-size:9px;letter-spacing:.16em;color:var(--green);font-weight:800;text-transform:uppercase}
+    h2{font-size:19px;line-height:1.2;margin:6px 0 4px}.sub{font-size:11px;color:var(--muted)}
+    .close{width:34px;height:34px;border:1px solid var(--line);border-radius:10px;background:#171e27;color:#aab4bd;font-size:20px;cursor:pointer}
+    .player{margin-top:15px;width:100%;aspect-ratio:16/9;background:#05080b;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative;display:grid;place-items:center}
+    .player iframe,.player video{width:100%;height:100%;border:0;display:block;background:#000}.player img{width:100%;height:100%;object-fit:contain;background:#000}
+    .player-empty{height:100%;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:var(--muted);font-size:11px;text-align:center;padding:20px;line-height:1.5}
+    .player-empty strong{color:#e6edf3;font-size:13px}.player-empty a{color:var(--green);text-decoration:none;border:1px solid #00e88b55;padding:8px 11px;border-radius:9px;margin-top:3px}
+    .camera-meta{display:flex;align-items:center;justify-content:space-between;margin-top:12px;gap:10px}.status{font-size:10px;color:var(--green);display:flex;align-items:center;gap:7px;font-weight:700}
+    .open-source{color:var(--green);font-size:10px;text-decoration:none;border:1px solid #00e88b44;padding:8px 11px;border-radius:9px;white-space:nowrap}
+    .camera-credit{font-size:10px;color:#8a96a2;line-height:1.45;margin:10px 0 0}.camera-credit b{color:#c6d0d8;font-weight:600}
+    .hint{font-size:10px;color:#65717d;line-height:1.5;margin:9px 0 0}
+    .toast{position:absolute;z-index:900;left:50%;bottom:78px;transform:translate(-50%,12px);opacity:0;background:#171e26;border:1px solid var(--line);border-radius:11px;padding:10px 14px;font-size:11px;transition:.2s;pointer-events:none;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}.toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(min-width:760px){.sheet{left:auto;right:16px;bottom:16px;width:430px;max-height:calc(100% - 32px);border-radius:20px}.sheet-backdrop{display:none}.topbar{max-width:1050px}.bottom-info{bottom:18px}}
+    @media(max-width:760px){.topbar{flex-wrap:wrap;top:10px;left:10px;right:10px;gap:7px}.brand{height:42px;padding:0 10px;font-size:10px}.brand-mark{width:19px;height:19px}.search{height:42px;flex:1 1 calc(100% - 130px)}.filter{height:38px;max-width:none;flex:1 1 0;font-size:10px}.live-pill{display:none}.side-tools{right:10px;top:104px}.bottom-info{left:10px;bottom:10px;padding:9px 10px;gap:10px;font-size:9px}.sheet{padding-left:15px;padding-right:15px}}
   </style>
 </head>
 <body>
@@ -49,10 +56,12 @@
   <div class="topbar">
     <div class="brand"><span class="brand-mark"></span> APEX WEB</div>
     <label class="search">
-      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input id="search" autocomplete="off" placeholder="Найти город или камеру…">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="search" autocomplete="off" placeholder="Поиск по миру: город, страна, камера…">
     </label>
-    <div class="live-pill"><i class="dot"></i> WORLD LIVE</div>
+    <div class="live-pill"><i class="dot"></i> PUBLIC LIVE FEEDS</div>
+    <select class="filter" id="countryFilter" aria-label="Страна"><option value="">Все страны</option></select>
+    <select class="filter" id="categoryFilter" aria-label="Тип камеры"><option value="">Все категории</option></select>
   </div>
   <div class="side-tools">
     <button class="tool" id="locate" title="Моё местоположение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
@@ -60,61 +69,139 @@
     <button class="tool" id="zoomOut" title="Отдалить">－</button>
   </div>
   <div class="bottom-info">
-    <span><i class="dot"></i><b id="cameraCount">10</b> камер</span>
-    <span>Карта мира <b>·</b> APEX</span>
+    <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> камер</span>
+    <span><b id="countryCount">—</b> стран</span>
+    <span>Публичные источники · CC BY 4.0</span>
   </div>
   <div class="sheet-backdrop" id="backdrop"></div>
   <section class="sheet" id="sheet" aria-hidden="true">
     <div class="handle"></div>
     <div class="sheet-head">
-      <div><div class="eyebrow">APEX / LIVE CAMERA</div><h2 id="cameraName">Camera</h2><div class="sub" id="cameraCity">—</div></div>
+      <div><div class="eyebrow">APEX / PUBLIC CAMERA</div><h2 id="cameraName">Камера</h2><div class="sub" id="cameraCity">—</div></div>
       <button class="close" id="close" aria-label="Закрыть">×</button>
     </div>
-    <div class="player" id="player"><div class="player-empty"><strong>Выбери камеру на карте</strong><span>Трансляция откроется здесь</span></div></div>
-    <div class="camera-meta"><div class="status"><i class="dot"></i> ИСТОЧНИК ДОБАВЛЕН</div><a class="open-source" id="sourceLink" href="#" target="_blank" rel="noopener">Открыть источник ↗</a></div>
-    <p class="hint">Доступность трансляции зависит от владельца камеры и ограничений видеоплатформы. Если встроенный плеер не запускается, открой источник отдельно.</p>
+    <div class="player" id="player"><div class="player-empty"><strong>Выбери камеру на карте</strong><span>Откроется публичный видеопоток оператора</span></div></div>
+    <div class="camera-meta"><div class="status"><i class="dot"></i><span id="cameraStatus">ПУБЛИЧНЫЙ ИСТОЧНИК</span></div><a class="open-source" id="sourceLink" href="#" target="_blank" rel="noopener noreferrer">Открыть источник ↗</a></div>
+    <p class="camera-credit" id="cameraCredit"></p>
+    <p class="hint" id="cameraHint">Потоки публикуют владельцы камер. Если источник отключён или запрещает встраивание, открой его напрямую.</p>
   </section>
   <div class="toast" id="toast"></div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     const tg = window.Telegram?.WebApp;
     try { tg?.ready(); tg?.expand(); } catch(e) {}
-    const map = L.map('map',{zoomControl:false,worldCopyJump:true}).setView([25,10],2);
+    const map = L.map('map',{zoomControl:false,worldCopyJump:true}).setView([22,5],2);
     L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
-    const icon = L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[18,18],iconAnchor:[9,9]});
-    let cameras=[], markers=[], selected=null, toastTimer;
+    const clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
+    map.addLayer(clusters);
+    const icon = L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[16,16],iconAnchor:[8,8]});
+    let cameras=[], toastTimer, currentHls=null, searchTimer=null;
     const $=id=>document.getElementById(id);
-    function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
+    function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
+    function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+    function showPlayerError(message,camera){
+      const player=$('player');
+      player.innerHTML='<div class="player-empty"><strong>Поток сейчас недоступен</strong><span>'+escapeHtml(message)+'</span><a href="'+escapeHtml(camera.source_url)+'" target="_blank" rel="noopener noreferrer">Открыть оригинальный поток ↗</a></div>';
+      $('cameraHint').textContent='APEX не подменяет и не ретранслирует чужое видео. Источник может быть временно выключен или ограничивать встроенный плеер.';
+    }
+    function clearPlayer(){
+      if(currentHls){try{currentHls.destroy()}catch(e){}currentHls=null}
+      $('player').innerHTML='';
+    }
     function openCamera(camera){
-      selected=camera;$('cameraName').textContent=camera.name;$('cameraCity').textContent=camera.city;
-      const player=$('player');player.innerHTML='';
-      if(camera.youtube_id){
+      clearPlayer();
+      $('cameraName').textContent=camera.name;
+      $('cameraCity').textContent=[camera.city,camera.country].filter(Boolean).join(' · ');
+      $('sourceLink').href=camera.source_url;
+      $('cameraCredit').innerHTML='<b>Оператор / атрибуция:</b> '+escapeHtml(camera.attribution||camera.source||'Публичный источник')+' · <b>Тип:</b> '+escapeHtml(camera.stream_type.toUpperCase())+(camera.resolution?' · '+escapeHtml(camera.resolution):'');
+      $('cameraStatus').textContent='ИСТОЧНИК В КАТАЛОГЕ';
+      $('cameraHint').textContent='Поток принадлежит оператору камеры. Доступность может меняться независимо от APEX WEB.';
+      const player=$('player'), url=camera.stream_url;
+      if(camera.stream_type==='hls'){
+        const video=document.createElement('video');
+        video.controls=true;video.autoplay=true;video.muted=true;video.playsInline=true;video.preload='none';
+        player.appendChild(video);
+        video.addEventListener('error',()=>showPlayerError('Браузер не смог открыть видеопоток. Проверь оригинальный источник.',camera),{once:true});
+        if(window.Hls&&Hls.isSupported()){
+          currentHls=new Hls({enableWorker:true,lowLatencyMode:true,backBufferLength:30,maxBufferLength:30});
+          currentHls.loadSource(url);currentHls.attachMedia(video);
+          currentHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+          currentHls.on(Hls.Events.ERROR,(event,data)=>{
+            if(data.fatal){
+              if(data.type===Hls.ErrorTypes.NETWORK_ERROR){currentHls.startLoad();return}
+              if(data.type===Hls.ErrorTypes.MEDIA_ERROR){currentHls.recoverMediaError();return}
+              showPlayerError('Источник не разрешил воспроизведение в этом браузере (возможен CORS или отключённый поток).',camera);
+              currentHls?.destroy();currentHls=null;
+            }
+          });
+        }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+          video.src=url;video.play().catch(()=>{});
+        }else showPlayerError('Этот браузер не поддерживает HLS-видео.',camera);
+      }else if(camera.stream_type==='mp4'){
+        const video=document.createElement('video');
+        video.controls=true;video.autoplay=true;video.muted=true;video.playsInline=true;video.preload='metadata';video.src=url;
+        video.addEventListener('error',()=>showPlayerError('MP4-поток недоступен или заблокирован оператором.',camera),{once:true});
+        player.appendChild(video);video.play().catch(()=>{});
+      }else if(camera.stream_type==='mjpeg'){
+        const image=document.createElement('img');image.alt='Публичная камера '+camera.name;image.src=url;
+        image.addEventListener('error',()=>showPlayerError('Камера не отдаёт изображение или соединение отклонено.',camera),{once:true});
+        player.appendChild(image);
+      }else if(camera.stream_type==='youtube'&&camera.youtube_id){
         const iframe=document.createElement('iframe');
         iframe.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(camera.youtube_id)+'?autoplay=1&mute=1&rel=0';
-        iframe.allow='accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture;web-share';iframe.allowFullscreen=true;player.appendChild(iframe);
-        $('sourceLink').href='https://www.youtube.com/watch?v='+encodeURIComponent(camera.youtube_id);
-      }else{
-        player.innerHTML='<div class="player-empty"><strong>Сигнал потерян</strong><span>Для этой камеры сейчас нет доступного видеопотока.</span></div>';
-        $('sourceLink').href='https://www.google.com/search?q='+encodeURIComponent(camera.name+' live webcam');
-      }
+        iframe.allow='autoplay; encrypted-media; picture-in-picture; web-share';iframe.allowFullscreen=true;player.appendChild(iframe);
+      }else showPlayerError('Формат источника не поддерживается встроенным плеером.',camera);
       $('sheet').classList.add('open');$('sheet').setAttribute('aria-hidden','false');$('backdrop').classList.add('open');
     }
-    function closeSheet(){$('sheet').classList.remove('open');$('sheet').setAttribute('aria-hidden','true');$('backdrop').classList.remove('open');$('player').innerHTML=''}
-    function renderCameras(items){
-      markers.forEach(m=>map.removeLayer(m));markers=[];
-      items.forEach(camera=>{
-        const marker=L.marker([camera.lat,camera.lng],{icon,title:camera.name}).addTo(map);
-        marker.on('click',()=>openCamera(camera));markers.push(marker);
-      });
-      $('cameraCount').textContent=items.length;
+    function closeSheet(){
+      $('sheet').classList.remove('open');$('sheet').setAttribute('aria-hidden','true');$('backdrop').classList.remove('open');clearPlayer();
     }
-    fetch('/api/cameras').then(r=>{if(!r.ok)throw Error('API');return r.json()}).then(data=>{cameras=data.cameras||[];renderCameras(cameras)}).catch(()=>notify('Не удалось загрузить список камер'));
-    $('search').addEventListener('input',e=>{
-      const q=e.target.value.trim().toLowerCase();if(!q){renderCameras(cameras);return}
-      const found=cameras.filter(c=>(c.name+' '+c.city+' '+c.category).toLowerCase().includes(q));renderCameras(found);
-      if(found.length===1)map.flyTo([found[0].lat,found[0].lng],8,{duration:.7});
-    });
+    function fillFilters(data){
+      $('countryFilter').innerHTML='<option value="">Все страны</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
+      $('categoryFilter').innerHTML='<option value="">Все категории</option>'+(data.categories||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
+      $('countryCount').textContent=(data.countries||[]).length;
+    }
+    function renderCameras(items){
+      clusters.clearLayers();
+      const bounds=[];
+      const fragment=[];
+      items.forEach(camera=>{
+        const marker=L.marker([camera.lat,camera.lng],{icon,title:camera.name,keyboard:true});
+        marker.on('click',()=>openCamera(camera));
+        fragment.push(marker);bounds.push([camera.lat,camera.lng]);
+      });
+      clusters.addLayers(fragment);
+      $('cameraCount').textContent=items.length.toLocaleString('ru-RU');
+      if(items.length===1)map.flyTo(bounds[0],10,{duration:.7});
+      else if(items.length>1&&items.length<80)map.fitBounds(bounds,{padding:[45,45],maxZoom:8});
+    }
+    function applyFilters(){
+      const q=$('search').value.trim().toLocaleLowerCase();
+      const country=$('countryFilter').value;
+      const category=$('categoryFilter').value;
+      const found=cameras.filter(c=>
+        (!country||c.country===country)&&(!category||c.category===category)&&
+        (!q||(c.name+' '+c.city+' '+c.country+' '+c.category).toLocaleLowerCase().includes(q))
+      );
+      renderCameras(found);
+      if(!found.length)notify('По этому запросу камер не найдено');
+    }
+    async function loadCameras(){
+      try{
+        const response=await fetch('/api/cameras',{cache:'no-store'});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        const data=await response.json();
+        if(!data.ok||!Array.isArray(data.cameras))throw new Error('Каталог пока недоступен');
+        cameras=data.cameras;fillFilters(data);renderCameras(cameras);
+        if(data.errors?.length)console.warn('Some camera source files could not be loaded:',data.errors);
+        notify('Загружено камер: '+cameras.length.toLocaleString('ru-RU'));
+      }catch(error){console.error(error);$('cameraCount').textContent='—';notify('Не удалось загрузить каталог камер. Обнови страницу позже.')}
+    }
+    $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
+    $('countryFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
     $('zoomIn').onclick=()=>map.zoomIn();$('zoomOut').onclick=()=>map.zoomOut();
     $('locate').onclick=()=>{
@@ -122,6 +209,7 @@
       navigator.geolocation.getCurrentPosition(pos=>map.flyTo([pos.coords.latitude,pos.coords.longitude],10,{duration:1}),()=>notify('Не удалось определить местоположение'),{enableHighAccuracy:true,timeout:9000});
     };
     document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+    loadCameras();
   </script>
 </body>
 </html>
