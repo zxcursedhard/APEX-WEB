@@ -12,98 +12,136 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate deployment secrets
+      - name: Validate deployment secrets and source
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
         run: |
+          set -Eeuo pipefail
           test -n "$SSH_HOST" || { echo "Missing SSH_HOST"; exit 1; }
-          test -n "$SSH_USER" || { echo "Missing SSH_USER"; exit 1; }
           test -n "$SSH_PRIVATE_KEY" || { echo "Missing SSH_PRIVATE_KEY"; exit 1; }
+          test -s Dockerfile && test -s docker-compose.yml && test -s app.py || { echo "APEX WEB source files are incomplete"; exit 1; }
 
       - name: Configure SSH
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_HOST: __SSH_HOST__
           SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_PASSPHRASE: ${{ secrets.SSH_PASSPHRASE }}
+          SSH_PRIVATE_KEY: __SSH_PRIVATE_KEY__
+        shell: bash
         run: |
           set -Eeuo pipefail
-          mkdir -p ~/.ssh
+          install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
-
-          eval "$(ssh-agent -s)"
-          {
-            echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK"
-            echo "SSH_AGENT_PID=$SSH_AGENT_PID"
-          } >> "$GITHUB_ENV"
-
-          if [ -n "${SSH_PASSPHRASE:-}" ]; then
-            cat > "$RUNNER_TEMP/ssh-askpass" <<'ASKPASS'
-          #!/bin/sh
-          printf '%s\n' "$SSH_PASSPHRASE"
-          ASKPASS
-            chmod 700 "$RUNNER_TEMP/ssh-askpass"
-            SSH_ASKPASS="$RUNNER_TEMP/ssh-askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh-add ~/.ssh/apex_web_key </dev/null
-          else
-            ssh-add ~/.ssh/apex_web_key
-          fi
-          ssh-add -l
-          PORT="${SSH_PORT:-22}"
+          ssh-keygen -y -f ~/.ssh/apex_web_key >/dev/null
+          PORT="$SSH_PORT"
+          if [ -z "$PORT" ]; then PORT=22; fi
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy in isolated directory and port
+      - name: Deploy isolated APEX WEB release
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_HOST: __SSH_HOST__
+          SSH_PORT: __SSH_PORT__
+          DEPLOY_SHA: ${{ github.sha }}
+        shell: bash
         run: |
-          PORT="${SSH_PORT:-22}"
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
           set -Eeuo pipefail
+          PORT="$SSH_PORT"
+          if [ -z "$PORT" ]; then PORT=22; fi
+          REMOTE_USER="deploy"
+          ARCHIVE="$RUNNER_TEMP/apex-web-$DEPLOY_SHA.tar.gz"
+          REMOTE_ARCHIVE="/tmp/apex-web-$DEPLOY_SHA.tar.gz"
 
-          APP_DIR="/opt/apex-web"
-          APP_PORT="5088"
+          tar --exclude=.git -czf "$ARCHIVE" .
+          ARCHIVE_SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 
-          command -v docker >/dev/null 2>&1 || { echo "Docker is not installed; no services were changed."; exit 20; }
-          docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin is unavailable; no services were changed."; exit 21; }
+          scp -i ~/.ssh/apex_web_key -P "$PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "$ARCHIVE" "$REMOTE_USER@$SSH_HOST:$REMOTE_ARCHIVE"
 
-          mkdir -p "$APP_DIR"
-          cd "$APP_DIR"
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "$REMOTE_USER@$SSH_HOST" \
+            "DEPLOY_SHA='$DEPLOY_SHA' REMOTE_ARCHIVE='$REMOTE_ARCHIVE' DEPLOY_ARCHIVE_SHA256='$ARCHIVE_SHA256' bash -se" <<'REMOTE'
+          set -Eeuo pipefail
+          trap 'rm -f "$REMOTE_ARCHIVE"' EXIT
 
-          if ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq '(^|:)5088$'; then
-            if ! docker ps --format '{{.Names}} {{.Ports}}' | grep -qE '^apex-web .*127\.0\.0\.1:5088->'; then
-              echo "Port 5088 is already occupied by something other than this APEX WEB service. Aborting safely."
-              exit 22
-            fi
+          APP_DIR="$HOME/apex_web_release_$DEPLOY_SHA"
+          case "$APP_DIR" in "$HOME"/apex_web_release_*) ;; *) echo "Unsafe release path"; exit 30;; esac
+
+          command -v docker >/dev/null 2>&1 || { echo "Docker unavailable to deploy account"; exit 31; }
+          docker info >/dev/null 2>&1 || { echo "Deploy account cannot access Docker"; exit 32; }
+          docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin unavailable"; exit 33; }
+          command -v ss >/dev/null 2>&1 || { echo "Cannot safely inspect port 5088"; exit 34; }
+
+          OLD_WORKDIR=""
+          if docker inspect apex-web >/dev/null 2>&1; then
+            OLD_PROJECT="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project" }}')"
+            test "$OLD_PROJECT" = "apex-web" || { echo "Container name apex-web belongs to another Compose project; aborting"; exit 35; }
+            OLD_WORKDIR="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}')"
+            case "$OLD_WORKDIR" in "$HOME"/apex_web_release_*) ;; *) echo "Existing APEX WEB release path is unexpected; aborting"; exit 36;; esac
           fi
-          REMOTE
 
-          tar --exclude=.git -czf /tmp/apex-web-deploy.tgz .
-          scp -i ~/.ssh/apex_web_key -P "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes /tmp/apex-web-deploy.tgz "$SSH_USER@$SSH_HOST:/tmp/apex-web-deploy.tgz"
+          if ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq '(^|:)5088$'; then
+            PUBLISHED="$(docker ps --filter publish=5088 --format '{{.Names}}' | grep -Fx 'apex-web' || true)"
+            test -n "$PUBLISHED" && test -n "$OLD_WORKDIR" || {
+              echo "Port 5088 is occupied by something other than this APEX WEB service. No deployment changes were made."
+              exit 37
+            }
+          fi
 
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
-          set -Eeuo pipefail
-          APP_DIR="/opt/apex-web"
-          mkdir -p "$APP_DIR"
-          tar -xzf /tmp/apex-web-deploy.tgz -C "$APP_DIR"
-          rm -f /tmp/apex-web-deploy.tgz
+          echo "$DEPLOY_ARCHIVE_SHA256  $REMOTE_ARCHIVE" | sha256sum -c -
+          if [ -e "$APP_DIR" ]; then
+            find "$APP_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+          else
+            mkdir -p "$APP_DIR"
+          fi
+          tar -xzf "$REMOTE_ARCHIVE" -C "$APP_DIR"
           cd "$APP_DIR"
-          docker compose -p apex-web up -d --build --remove-orphans
-          for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:5088/health >/dev/null; then
-              echo "APEX WEB is healthy on 127.0.0.1:5088"
-              exit 0
+
+          test -s docker-compose.yml && test -s Dockerfile && test -s app.py || { echo "Required APEX WEB source files are missing"; exit 38; }
+          docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" config -q
+
+          echo "Building and starting only Compose project apex-web."
+          docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" up -d --build
+
+          HEALTHY=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 4 http://127.0.0.1:5088/health >/dev/null; then
+              HEALTHY=1
+              break
             fi
             sleep 3
           done
-          echo "APEX WEB health check failed. Existing unrelated services were not stopped."
-          docker compose -p apex-web logs --tail=80
-          exit 23
+
+          if [ "$HEALTHY" != "1" ]; then
+            echo "APEX WEB health check failed."
+            docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" logs --tail=80 || true
+            if [ -n "$OLD_WORKDIR" ] && [ -s "$OLD_WORKDIR/docker-compose.yml" ]; then
+              echo "Attempting rollback to previous APEX WEB release only."
+              docker compose -p apex-web -f "$OLD_WORKDIR/docker-compose.yml" up -d --no-deps --build || true
+            fi
+            exit 39
+          fi
+
+          echo "APEX_WEB_HEALTH=OK"
+          echo "APEX_WEB_RELEASE=$DEPLOY_SHA"
+          echo "APEX_WEB_LOCAL_URL=http://127.0.0.1:5088"
+
+          find "$HOME" -maxdepth 1 -type d -name 'apex_web_release_*' -printf '%T@ %p\n' \
+            | sort -rn | awk 'NR>3 { $1=""; sub(/^ /,""); print }' \
+            | while IFS= read -r old; do
+                [ -n "$old" ] || continue
+                [ "$old" = "$APP_DIR" ] || rm -rf -- "$old"
+              done
+
+          echo "APEX WEB deployment completed. Unrelated services were not changed."
           REMOTE
+
+          rm -f "$ARCHIVE"
