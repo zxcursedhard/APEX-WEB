@@ -31,10 +31,30 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_PASSPHRASE: ${{ secrets.SSH_PASSPHRASE }}
         run: |
+          set -Eeuo pipefail
           mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
+          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
+
+          eval "$(ssh-agent -s)"
+          {
+            echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK"
+            echo "SSH_AGENT_PID=$SSH_AGENT_PID"
+          } >> "$GITHUB_ENV"
+
+          if [ -n "${SSH_PASSPHRASE:-}" ]; then
+            cat > "$RUNNER_TEMP/ssh-askpass" <<'ASKPASS'
+          #!/bin/sh
+          printf '%s\\n' "$SSH_PASSPHRASE"
+          ASKPASS
+            chmod 700 "$RUNNER_TEMP/ssh-askpass"
+            SSH_ASKPASS="$RUNNER_TEMP/ssh-askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh-add ~/.ssh/apex_web_key </dev/null
+          else
+            ssh-add ~/.ssh/apex_web_key
+          fi
+          ssh-add -l
           PORT="${SSH_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
@@ -45,7 +65,7 @@ jobs:
           SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
           PORT="${SSH_PORT:-22}"
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
+          ssh -p "$PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
           set -Eeuo pipefail
 
           APP_DIR="/opt/apex-web"
@@ -66,9 +86,9 @@ jobs:
           REMOTE
 
           tar --exclude=.git -czf /tmp/apex-web-deploy.tgz .
-          scp -i ~/.ssh/apex_web_key -P "$PORT" -o BatchMode=yes /tmp/apex-web-deploy.tgz "$SSH_USER@$SSH_HOST:/tmp/apex-web-deploy.tgz"
+          scp -P "$PORT" -o BatchMode=yes /tmp/apex-web-deploy.tgz "$SSH_USER@$SSH_HOST:/tmp/apex-web-deploy.tgz"
 
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
+          ssh -p "$PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'bash -se' <<'REMOTE'
           set -Eeuo pipefail
           APP_DIR="/opt/apex-web"
           mkdir -p "$APP_DIR"
