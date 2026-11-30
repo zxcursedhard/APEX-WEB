@@ -336,16 +336,19 @@ jobs:
           echo
           CAMERA_JSON="$RUNNER_TEMP/apex-web-cameras.json"
           curl -fsS --retry 3 --retry-delay 3 --max-time 120 "$BASE_URL/api/cameras" -o "$CAMERA_JSON"
-          jq -e '.ok == true and .total >= 5000 and (.cameras | length >= 5000) and (.countries | length >= 5) and .license == "CC-BY-4.0"' "$CAMERA_JSON" >/dev/null
+          jq -e '.ok == true and .total >= 15000 and (.cameras | length >= 15000) and (.countries | length >= 8) and .license == "source-specific; see per-camera attribution"' "$CAMERA_JSON" >/dev/null
           CAMERA_TOTAL="$(jq -r '.total' "$CAMERA_JSON")"
           COUNTRY_TOTAL="$(jq -r '.countries | length' "$CAMERA_JSON")"
           HLS_TOTAL="$(jq '[.cameras[] | select(.stream_type == "hls")] | length' "$CAMERA_JSON")"
+          IMAGE_TOTAL="$(jq '[.cameras[] | select(.stream_type == "image")] | length' "$CAMERA_JSON")"
           echo "PUBLIC_HTTPS=OK"
           echo "CAMERA_API=OK"
           echo "PUBLIC_CAMERA_COUNT=$CAMERA_TOTAL"
           echo "COUNTRY_COUNT=$COUNTRY_TOTAL"
           echo "HLS_CAMERA_COUNT=$HLS_TOTAL"
+          echo "SNAPSHOT_CAMERA_COUNT=$IMAGE_TOTAL"
           test "$HLS_TOTAL" -gt 100
+          test "$IMAGE_TOTAL" -gt 10000
 
           BOT_API="https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN"
           ME="$(curl -fsS --max-time 20 "$BOT_API/getMe")"
