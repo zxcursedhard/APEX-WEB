@@ -2,6 +2,10 @@ name: Generate APEX WEB SSH key
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/generate-ssh-key.yml'
 
 permissions:
   contents: read
