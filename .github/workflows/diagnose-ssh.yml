@@ -25,6 +25,8 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
+          echo "SSH_USER SHA256 (for comparison only):"
+          printf '%s' "$SSH_USER" | sha256sum
           echo "Private key fingerprint:"
           ssh-keygen -y -f ~/.ssh/apex_web_key > "$RUNNER_TEMP/derived.pub"
           ssh-keygen -lf "$RUNNER_TEMP/derived.pub"
