@@ -37,5 +37,5 @@ jobs:
           diff -q <(awk '{print $1, $2}' "$RUNNER_TEMP/derived.pub") <(awk '{print $1, $2}' "$RUNNER_TEMP/expected.pub")
           PORT="${SSH_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
-          echo "Attempting read-only SSH identity check:"
+          echo "Attempting read-only SSH identity check (account comparison):"
           ssh -vvv -i ~/.ssh/apex_web_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o ConnectTimeout=15 "$SSH_USER@$SSH_HOST" 'printf "AUTHENTICATED\\n"; id; printf "HOME=%s\\n" "$HOME"; ssh-keygen -lf "$HOME/.ssh/authorized_keys" 2>/dev/null || true'
