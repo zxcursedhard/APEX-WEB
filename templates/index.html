@@ -256,27 +256,56 @@
     }
     async function loadCameras(){
       $('cameraCount').textContent='Подключение к каталогу…';
+      cameras=[];
+      const pageSize=1200;
+      const maxWaitAttempts=40;
       try{
-        for(let attempt=0;attempt<100;attempt++){
-          const response=await fetch('/api/cameras',{cache:'no-store'});
+        let firstData=null, waitAttempt=0;
+        // Wait for the background catalogue refresh, but never wait forever.
+        while(waitAttempt<maxWaitAttempts){
+          const controller=new AbortController();
+          const timeout=setTimeout(()=>controller.abort(),20000);
+          let response;
+          try{response=await fetch('/api/cameras?offset=0&limit='+pageSize,{cache:'no-store',signal:controller.signal})}
+          finally{clearTimeout(timeout)}
           if(!response.ok)throw new Error('HTTP '+response.status);
           const data=await response.json();
           if(data.loading){
-            $('cameraCount').textContent='Загружаем каталог…';
-            await new Promise(resolve=>setTimeout(resolve,2500));
+            waitAttempt++;
+            $('cameraCount').textContent='Подключение к каталогу…';
+            await new Promise(resolve=>setTimeout(resolve,1500));
             continue;
           }
-          if(!data.ok||!Array.isArray(data.cameras))throw new Error((data.errors||[]).join('; ')||'Каталог недоступен');
-          cameras=data.cameras;fillFilters(data);renderCameras(cameras);
-          if(data.errors?.length)console.warn('Some camera source files could not be loaded:',data.errors);
-          notify('Загружено камер: '+cameras.length.toLocaleString('ru-RU'));
-          return;
+          if(!data.ok||!Array.isArray(data.cameras))throw new Error((data.errors||[]).join('; ')||'Каталог вернул пустой ответ');
+          firstData=data;
+          break;
         }
-        throw new Error('Источники камер отвечают слишком долго');
+        if(!firstData)throw new Error('Каталог не завершил загрузку за 60 секунд');
+        fillFilters(firstData);
+        const total=Number(firstData.count)||firstData.cameras.length;
+        cameras=firstData.cameras;
+        $('cameraCount').textContent='Загружено '+cameras.length.toLocaleString('ru-RU')+' / '+total.toLocaleString('ru-RU');
+        for(let offset=cameras.length;offset<total;offset+=pageSize){
+          const controller=new AbortController();
+          const timeout=setTimeout(()=>controller.abort(),25000);
+          let response;
+          try{response=await fetch('/api/cameras?offset='+offset+'&limit='+pageSize,{cache:'no-store',signal:controller.signal})}
+          finally{clearTimeout(timeout)}
+          if(!response.ok)throw new Error('HTTP '+response.status+' при загрузке части '+(Math.floor(offset/pageSize)+1));
+          const page=await response.json();
+          if(!Array.isArray(page.cameras)||page.loading)throw new Error('Сервер прервал выдачу каталога на позиции '+offset);
+          cameras.push(...page.cameras);
+          $('cameraCount').textContent='Загружено '+cameras.length.toLocaleString('ru-RU')+' / '+total.toLocaleString('ru-RU');
+          // Yield to the browser so the progress indicator remains responsive on phones.
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+        renderCameras(cameras);
+        if(firstData.errors?.length)console.warn('Some camera sources could not be loaded:',firstData.errors);
+        notify('Загружено камер: '+cameras.length.toLocaleString('ru-RU'));
       }catch(error){
         console.error('Camera catalog:',error);
-        $('cameraCount').textContent='Каталог не загрузился';
-        notify('Ошибка каталога. Подробности доступны в консоли браузера.');
+        $('cameraCount').textContent='Ошибка загрузки каталога';
+        notify('Не удалось загрузить каталог: '+(error.name==='AbortError'?'тайм-аут соединения':error.message));
       }
     }
     $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
