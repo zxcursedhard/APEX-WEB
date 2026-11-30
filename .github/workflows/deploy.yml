@@ -142,6 +142,9 @@ jobs:
             sleep 3
           done
           echo "APEX_WEB_LOCAL_URL=http://127.0.0.1:5088"
+          echo "APEX_WEB_CONTAINER_LOGS_BEGIN"
+          docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" logs --tail=120 || true
+          echo "APEX_WEB_CONTAINER_LOGS_END"
 
           find "$HOME" -maxdepth 1 -type d -name 'apex_web_release_*' -printf '%T@ %p\n' \
             | sort -rn | awk 'NR>3 { $1=""; sub(/^ /,""); print }' \
