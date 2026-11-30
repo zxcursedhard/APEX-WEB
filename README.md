@@ -1,23 +1,25 @@
 # APEX WEB
 
-Telegram Mini App with an interactive, clustered world map of public camera feeds.
+Telegram Mini App with a clustered world map of public cameras.
 
 ## Camera catalogue
 
-APEX WEB loads the curated [Live Environment Streams](https://github.com/william-ricchiuti/Live-Environment-Streams) dataset, pinned to **v4.0.0**. It contains approximately 6,903 public road-authority streams across the United States, Indonesia, Thailand, Norway, Taiwan and Germany. The upstream project reviews source terms, excludes feeds it cannot clear, and publishes the dataset under **CC BY 4.0**.
+APEX WEB combines two public registries:
 
-The app keeps only active entries with valid coordinates and supported public HTTPS stream URLs (HLS, MJPEG, MP4). Attribution supplied by each operator is displayed in the camera panel. The catalogue is fetched server-side and cached for six hours; the last known catalogue is kept in the container's temporary cache as a fallback.
+1. [Live Environment Streams](https://github.com/william-ricchiuti/Live-Environment-Streams), pinned to v4.0.0: approximately 6,903 public road-authority video streams across the United States, Indonesia, Thailand, Norway, Taiwan and Germany. The upstream dataset is CC BY 4.0 and includes operator attribution.
+2. [Open Eagle Eye](https://github.com/stuchapin909/Open-Eagle-Eye), pinned to commit 5d8960079fa8c964576ec4e76f8dd3201226fe24: a registry of roughly 30,000 validated public camera snapshots across eleven countries. Only entries marked verified, without authentication, with valid coordinates and HTTPS image URLs are included. These are still images, not video. Original camera operators retain rights to their feeds; the panel links directly to the source and identifies the registry.
 
-This is a growing public-camera catalogue, not literally every camera on Earth. There is no single complete, free, legally reusable global live-video feed directory. The current open dataset covers six countries; it does not pretend that unlisted countries have cameras.
+The combined catalogue is downloaded server-side and cached for six hours. It is not a census of literally every camera on Earth: public coverage depends on what agencies and operators publish in reusable, accessible formats. Some regions have much denser public camera networks than others.
 
-## Video playback
+## Video and image playback
 
 - HLS (.m3u8) via hls.js, with native HLS fallback for Safari.
 - MJPEG via an image stream.
 - MP4 via the browser video element.
+- Public JPEG/PNG snapshots via an image element.
 - Source links remain available if a provider disables embedding, blocks cross-origin playback, or goes offline.
 
-APEX WEB does not proxy, record, or redistribute the video itself. Streams are served by their public operators. A feed can be unavailable temporarily even if it was in the upstream active dataset.
+APEX WEB does not proxy, record, or redistribute the video itself. Streams and snapshots are loaded directly from public operators. A feed can be unavailable temporarily even if it was marked active or verified in an upstream registry.
 
 ## Local run
 
@@ -34,7 +36,7 @@ Open http://127.0.0.1:5000.
 
 - `GET /` — web application
 - `GET /api/cameras` — public camera catalogue (optional `q`, `country`, `category`, `limit`, `offset`)
-- `GET /api/stats` — catalogue totals by country, category and stream type
+- `GET /api/stats` — catalogue totals by country, category, stream type and source
 - `GET /health` — health check
 
 ## VPS deployment
