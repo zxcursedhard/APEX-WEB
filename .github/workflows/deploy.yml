@@ -30,9 +30,9 @@ jobs:
 
       - name: Configure SSH
         env:
-          SSH_HOST: __SSH_HOST__
+          SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_PRIVATE_KEY: __SSH_PRIVATE_KEY__
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -46,8 +46,8 @@ jobs:
 
       - name: Deploy isolated APEX WEB release
         env:
-          SSH_HOST: __SSH_HOST__
-          SSH_PORT: __SSH_PORT__
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
           DEPLOY_SHA: ${{ github.sha }}
         shell: bash
         run: |
