@@ -145,10 +145,14 @@
         video.controls=true;video.autoplay=true;video.muted=true;video.playsInline=true;video.preload='metadata';video.src=url;
         video.addEventListener('error',()=>showPlayerError('MP4-поток недоступен или заблокирован оператором.',camera),{once:true});
         player.appendChild(video);video.play().catch(()=>{});
-      }else if(camera.stream_type==='mjpeg'){
+      }else if(camera.stream_type==='mjpeg'||camera.stream_type==='image'){
         const image=document.createElement('img');image.alt='Публичная камера '+camera.name;image.src=url;
         image.addEventListener('error',()=>showPlayerError('Камера не отдаёт изображение или соединение отклонено.',camera),{once:true});
         player.appendChild(image);
+        if(camera.stream_type==='image'){
+          $('cameraStatus').textContent='ОБНОВЛЯЕМЫЙ СНИМОК';
+          $('cameraHint').textContent='Это публичная камера со снимком, а не видеопоток. Частота обновления зависит от оператора источника.';
+        }
       }else if(camera.stream_type==='youtube'&&camera.youtube_id){
         const iframe=document.createElement('iframe');
         iframe.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(camera.youtube_id)+'?autoplay=1&mute=1&rel=0';
