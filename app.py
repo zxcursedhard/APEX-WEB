@@ -324,6 +324,22 @@ def cameras():
     })
 
 
+@app.get("/api/catalog-status")
+def catalog_status():
+    items, source, errors, loading = catalog_snapshot()
+    return jsonify({
+        "ok": bool(items),
+        "loading": loading,
+        "total": len(items),
+        "source": source,
+        "errors": errors,
+        "refresh_running": _refresh_running,
+        "last_attempt": int(_refresh_last_attempt) if _refresh_last_attempt else None,
+        "video": sum(1 for item in items if item.get("stream_type") != "image"),
+        "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
+    })
+
+
 @app.get("/api/stats")
 def stats():
     items, source, errors, loading = catalog_snapshot()
