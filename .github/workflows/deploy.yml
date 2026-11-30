@@ -1,0 +1,89 @@
+name: Deploy APEX WEB
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: apex-web-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate deployment secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          test -n "$VPS_HOST" || { echo "Missing VPS_HOST"; exit 1; }
+          test -n "$VPS_USER" || { echo "Missing VPS_USER"; exit 1; }
+          test -n "$VPS_SSH_KEY" || { echo "Missing VPS_SSH_KEY"; exit 1; }
+
+      - name: Configure SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/apex_web_key
+          chmod 600 ~/.ssh/apex_web_key
+          PORT="${VPS_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy in isolated directory and port
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
+          set -Eeuo pipefail
+
+          APP_DIR="/opt/apex-web"
+          APP_PORT="5088"
+
+          command -v docker >/dev/null 2>&1 || { echo "Docker is not installed; no services were changed."; exit 20; }
+          docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin is unavailable; no services were changed."; exit 21; }
+
+          mkdir -p "$APP_DIR"
+          cd "$APP_DIR"
+
+          if ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq '(^|:)5088$'; then
+            if ! docker ps --format '{{.Names}} {{.Ports}}' | grep -qE '^apex-web .*127\.0\.0\.1:5088->'; then
+              echo "Port 5088 is already occupied by something other than this APEX WEB service. Aborting safely."
+              exit 22
+            fi
+          fi
+          REMOTE
+
+          tar --exclude=.git -czf /tmp/apex-web-deploy.tgz .
+          scp -i ~/.ssh/apex_web_key -P "$PORT" -o BatchMode=yes /tmp/apex-web-deploy.tgz "$VPS_USER@$VPS_HOST:/tmp/apex-web-deploy.tgz"
+
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o BatchMode=yes "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
+          set -Eeuo pipefail
+          APP_DIR="/opt/apex-web"
+          mkdir -p "$APP_DIR"
+          tar -xzf /tmp/apex-web-deploy.tgz -C "$APP_DIR"
+          rm -f /tmp/apex-web-deploy.tgz
+          cd "$APP_DIR"
+          docker compose -p apex-web up -d --build --remove-orphans
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:5088/health >/dev/null; then
+              echo "APEX WEB is healthy on 127.0.0.1:5088"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "APEX WEB health check failed. Existing unrelated services were not stopped."
+          docker compose -p apex-web logs --tail=80
+          exit 23
+          REMOTE
