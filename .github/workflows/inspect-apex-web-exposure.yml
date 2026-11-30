@@ -1,0 +1,68 @@
+name: Inspect APEX WEB HTTPS routing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-apex-web-exposure.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate exposure secrets and inspect DNS domain value
+        env:
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$DUCKDNS_DOMAIN" || { echo "Missing DUCKDNS_DOMAIN"; exit 1; }
+          test -n "$DUCKDNS_TOKEN" || { echo "Missing DUCKDNS_TOKEN"; exit 1; }
+          test -n "$SSH_HOST" || { echo "Missing SSH_HOST"; exit 1; }
+          printf 'DUCKDNS_DOMAIN_HEX='
+          printf '%s' "$DUCKDNS_DOMAIN" | od -An -tx1 | tr -d '[:space:]'
+          printf '\nDUCKDNS_TOKEN_PRESENT=YES\n'
+          DOMAIN="$DUCKDNS_DOMAIN"
+          case "$DOMAIN" in *.duckdns.org) ;; *) DOMAIN="$DOMAIN.duckdns.org" ;; esac
+          printf 'DOMAIN_FQDN=%s\n' "$DOMAIN"
+          echo "DOMAIN_IPV4_LOOKUP:"
+          getent ahostsv4 "$DOMAIN" | awk '!seen[$1]++ {print $1}' || true
+
+      - name: Inspect existing VPS listeners and reverse proxy without changing services
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
+          chmod 600 ~/.ssh/apex_web_key
+          ssh-keygen -y -f ~/.ssh/apex_web_key >/dev/null
+          PORT="$SSH_PORT"
+          if [ -z "$PORT" ]; then PORT=22; fi
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes "deploy@$SSH_HOST" 'bash -se' <<'REMOTE'
+          set -Eeuo pipefail
+          echo "SERVER_PUBLIC_IPV4=$(curl -4fsS --max-time 10 https://api.ipify.org || true)"
+          echo "LISTENING_PORTS_80_443_8080_8443_5088:"
+          ss -ltnH | awk '{print $4}' | grep -E ':(80|443|8080|8443|5088)$' || true
+          echo "RELEVANT_RUNNING_CONTAINERS:"
+          docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -Ei 'caddy|nginx|traefik|apex-web|crypto-radar' || true
+          echo "REVERSE_PROXY_CONTAINER_METADATA:"
+          for name in $(docker ps --format '{{.Names}}' | grep -Ei 'caddy|nginx|traefik' || true); do
+            echo "CONTAINER=$name"
+            docker inspect "$name" --format 'IMAGE={{.Config.Image}} PROJECT={{index .Config.Labels "com.docker.compose.project"}} WORKDIR={{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+            docker inspect "$name" --format 'MOUNTS={{range .Mounts}}{{.Source}}:{{.Destination}};{{end}}'
+          done
+          echo "APEX_WEB_HEALTH:"
+          curl -fsS --max-time 5 http://127.0.0.1:5088/health
+          REMOTE
