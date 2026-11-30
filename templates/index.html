@@ -27,6 +27,7 @@
     .side-tools{position:absolute;z-index:500;right:14px;top:76px;display:flex;flex-direction:column;gap:8px}
     .tool{width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);display:grid;place-items:center;backdrop-filter:blur(15px);cursor:pointer;font-size:18px}
     .tool:active{transform:scale(.96)}.tool svg{width:18px;height:18px}.tool.map-mode{font:700 9px Inter;letter-spacing:.02em;width:58px;padding:0 4px;color:#00e88b}
+    .catalog-panel{position:absolute;z-index:700;right:72px;top:76px;width:min(330px,calc(100vw - 92px));padding:14px;background:rgba(13,18,25,.97);border:1px solid var(--line);border-radius:15px;box-shadow:0 18px 55px #0009;backdrop-filter:blur(18px);display:none}.catalog-panel.open{display:block}.catalog-panel h3{margin:0 0 6px;font-size:12px}.catalog-panel p{margin:0 0 11px;color:var(--muted);font-size:10px;line-height:1.5}.catalog-panel a{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line);color:var(--text);text-decoration:none;font-size:11px}.catalog-panel a span{color:var(--green);white-space:nowrap}.catalog-panel small{display:block;color:var(--muted);font-size:9px;margin-top:3px}
     .bottom-info{position:absolute;z-index:450;left:14px;bottom:15px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);backdrop-filter:blur(16px);font-size:10px;color:var(--muted);display:flex;gap:15px;max-width:calc(100% - 28px)}
     .bottom-info b{color:var(--text);font-weight:700}.bottom-info span{display:flex;align-items:center;gap:6px;white-space:nowrap}
     .pin{width:12px;height:12px;border:2px solid #07130d;background:var(--green);border-radius:50%;box-shadow:0 0 0 3px #00e88b33,0 0 15px #00e88b88}
@@ -67,10 +68,18 @@
   </div>
   <div class="side-tools">
     <button class="tool map-mode" id="mapMode" title="Переключить тип карты">ГИБРИД</button>
+    <button class="tool map-mode" id="russiaCatalogs" title="Дополнительные каталоги камер России">РФ CAMS</button>
     <button class="tool" id="locate" title="Моё местоположение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
     <button class="tool" id="zoomIn" title="Приблизить">＋</button>
     <button class="tool" id="zoomOut" title="Отдалить">－</button>
   </div>
+  <aside class="catalog-panel" id="russiaCatalogPanel" aria-hidden="true">
+    <h3>Дополнительные камеры России</h3>
+    <p>Внешние публичные каталоги. Они открываются на сайтах операторов/агрегаторов и не входят в счётчик APEX, чтобы не выдавать чужую базу за нашу.</p>
+    <a href="https://cam-world.ru/geo/europe/russia" target="_blank" rel="noopener noreferrer"><div><b>Cam-World</b><small>Российские городские, туристические и дорожные камеры</small></div><span>1 126+ ↗</span></a>
+    <a href="https://www.argosatlas.com/en/cameras/russia/" target="_blank" rel="noopener noreferrer"><div><b>ARGOS ATLAS</b><small>Публичные дорожные камеры, много обновляемых снимков</small></div><span>688 ↗</span></a>
+    <a href="https://worldeye.app/cameras/countries/russia" target="_blank" rel="noopener noreferrer"><div><b>WorldEye</b><small>Публичные городские и погодные камеры</small></div><span>162 ↗</span></a>
+  </aside>
   <div class="bottom-info">
     <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> камер</span>
     <span><b id="countryCount">—</b> стран</span>
@@ -335,6 +344,8 @@
     $('countryFilter').addEventListener('change',()=>{fillCityFilter();applyFilters()});$('cityFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',applyFilters);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
     $('mapMode').onclick=()=>setMapMode(activeMapMode==='hybrid'?'street':'hybrid');
+    $('russiaCatalogs').onclick=()=>{const panel=$('russiaCatalogPanel');panel.classList.toggle('open');panel.setAttribute('aria-hidden',panel.classList.contains('open')?'false':'true')};
+    document.addEventListener('click',e=>{const panel=$('russiaCatalogPanel');if(panel.classList.contains('open')&&!panel.contains(e.target)&&e.target!==$('russiaCatalogs')){panel.classList.remove('open');panel.setAttribute('aria-hidden','true')}});
     $('zoomIn').onclick=()=>map?.zoomIn();$('zoomOut').onclick=()=>map?.zoomOut();
     $('locate').onclick=()=>{
       if(!map){notify('Карта не загрузилась; попробуй обновить страницу');return}
