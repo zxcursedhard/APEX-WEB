@@ -213,9 +213,10 @@
       if(cities.includes(selected))$('cityFilter').value=selected;
     }
     function countryLabel(value){
-      const code=String(value||'').trim().toUpperCase();
+      const clean=String(value||'').replace(/[\\u{1F1E6}-\\u{1F1FF}]{2}/gu,'').trim();
+      const code=clean.toUpperCase();
       const names={DE:'Германия',US:'США',ID:'Индонезия',TH:'Таиланд',NO:'Норвегия',TW:'Тайвань',UA:'Украина',GB:'Великобритания',FR:'Франция',IT:'Италия',ES:'Испания',NL:'Нидерланды',PL:'Польша',CZ:'Чехия',AT:'Австрия',CH:'Швейцария',BE:'Бельгия',DK:'Дания',SE:'Швеция',FI:'Финляндия',PT:'Португалия',GR:'Греция',TR:'Турция',JP:'Япония',KR:'Южная Корея',CN:'Китай',IN:'Индия',BR:'Бразилия',CA:'Канада',AU:'Австралия',NZ:'Новая Зеландия',MX:'Мексика',AR:'Аргентина',CL:'Чили',SG:'Сингапур',MY:'Малайзия',PH:'Филиппины',VN:'Вьетнам',IE:'Ирландия',IS:'Исландия'};
-      return names[code]||value;
+      return names[code]||clean;
     }
     function fillFilters(data){
       $('countryFilter').innerHTML='<option value="">Все страны ('+(data.countries||[]).length+')</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(countryLabel(c))+'</option>').join('');
