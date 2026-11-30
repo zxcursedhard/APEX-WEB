@@ -26,7 +26,8 @@ jobs:
           printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
           echo "SSH_USER SHA256 (for comparison only):"
-          printf '%s' "$SSH_USER" | sha256sum
+          USER_HASH="$(printf '%s' "$SSH_USER" | sha256sum | cut -d' ' -f1)"
+          echo "CONFIGURED_SSH_USER_HASH=$USER_HASH"
           echo "Private key fingerprint:"
           ssh-keygen -y -f ~/.ssh/apex_web_key > "$RUNNER_TEMP/derived.pub"
           ssh-keygen -lf "$RUNNER_TEMP/derived.pub"
