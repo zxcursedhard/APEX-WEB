@@ -357,7 +357,7 @@ jobs:
           MENU_TYPE="$(echo "$CURRENT" | jq -r '.result.type // "default"')"
           MENU_URL="$(echo "$CURRENT" | jq -r '.result.web_app.url // ""')"
           WEBAPP_URL="$BASE_URL/"
-          if [ "$MENU_TYPE" = "default" ] || { [ "$MENU_TYPE" = "web_app" ] && [ "$MENU_URL" = "$WEBAPP_URL" ]; }; then
+          if [ "$MENU_TYPE" = "default" ] || [ "$MENU_TYPE" = "commands" ] || { [ "$MENU_TYPE" = "web_app" ] && [ "$MENU_URL" = "$WEBAPP_URL" ]; }; then
             BODY="$(jq -nc --arg url "$WEBAPP_URL" '{menu_button:{type:"web_app",text:"APEX WEB",web_app:{url:$url}}}')"
             RESULT="$(curl -fsS --max-time 20 -X POST "$BOT_API/setChatMenuButton" \
               -H 'Content-Type: application/json' --data "$BODY")"
