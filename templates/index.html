@@ -21,7 +21,7 @@
     .brand-mark{width:22px;height:22px;border:2px solid var(--green);transform:rotate(45deg);display:grid;place-items:center;border-radius:5px}.brand-mark:after{content:"";width:7px;height:7px;background:var(--green);border-radius:2px}
     .search{height:46px;flex:1;display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:13px;min-width:120px}.search svg{flex:none;color:var(--muted)}
     .search input{width:100%;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:500 12px Inter}.search input::placeholder{color:#697581}
-    .filter{height:46px;border-radius:13px;padding:0 10px;color:var(--text);font:500 11px Inter;outline:0;max-width:145px}.filter option{background:#111820}
+    .filter{height:46px;border-radius:13px;padding:0 10px;color:var(--text);font:500 11px Inter;outline:0;max-width:145px;min-width:0}.filter option{background:#111820}
     .live-pill{height:38px;padding:0 12px;border-radius:11px;display:flex;align-items:center;gap:8px;font-size:10px;font-weight:700;white-space:nowrap;color:#c9d5dc}
     .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);flex:none}
     .side-tools{position:absolute;z-index:500;right:14px;top:76px;display:flex;flex-direction:column;gap:8px}
@@ -61,6 +61,7 @@
     </label>
     <div class="live-pill"><i class="dot"></i> PUBLIC CAMERA NETWORK</div>
     <select class="filter" id="countryFilter" aria-label="Страна"><option value="">Все страны</option></select>
+    <select class="filter" id="cityFilter" aria-label="Город"><option value="">Все города</option></select>
     <select class="filter" id="categoryFilter" aria-label="Категория"><option value="">Все категории</option></select>
     <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="">Видео и снимки</option><option value="video">Только видео</option><option value="image">Только снимки</option></select>
   </div>
@@ -94,6 +95,7 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     const tg = window.Telegram?.WebApp;
+    const $=id=>document.getElementById(id);
     try { tg?.ready(); tg?.expand(); } catch(e) {}
     const map = L.map('map',{zoomControl:false,worldCopyJump:true}).setView([22,5],2);
     const hybridBase=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri — Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
@@ -106,19 +108,29 @@
       if(mode==='hybrid'){hybridBase.addTo(map);hybridLabels.addTo(map);$('mapMode').textContent='ГИБРИД'}
       else{streetBase.addTo(map);$('mapMode').textContent='КАРТА'}
     }
+    let hybridTileErrors=0;
+    let hybridFallbackTimer=null;
+    hybridBase.on('tileload',()=>{if(hybridFallbackTimer){clearTimeout(hybridFallbackTimer);hybridFallbackTimer=null}});
     hybridBase.on('tileerror',()=>{
-      if(activeMapMode==='hybrid'&&!tileFallbackUsed){
+      hybridTileErrors++;
+      if(activeMapMode==='hybrid'&&hybridTileErrors>=4&&!tileFallbackUsed){
         tileFallbackUsed=true;
-        notify('Спутниковые тайлы не ответили — переключаю на обычную карту');
         setMapMode('street');
+        setTimeout(()=>notify('Спутник недоступен — включена обычная карта'),250);
       }
     });
     setMapMode('hybrid');
+    hybridFallbackTimer=setTimeout(()=>{
+      if(activeMapMode==='hybrid'&&!tileFallbackUsed){
+        tileFallbackUsed=true;
+        setMapMode('street');
+        setTimeout(()=>notify('Спутниковые снимки не загрузились. Переключил на обычную карту.'),250);
+      }
+    },12000);
     const clusters=L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:42,disableClusteringAtZoom:12});
     map.addLayer(clusters);
     const icon = L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[16,16],iconAnchor:[8,8]});
     let cameras=[], toastTimer, currentHls=null, searchTimer=null, imageRefreshTimer=null;
-    const $=id=>document.getElementById(id);
     function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
     function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
     function showPlayerError(message,camera){
@@ -188,10 +200,18 @@
     function closeSheet(){
       $('sheet').classList.remove('open');$('sheet').setAttribute('aria-hidden','true');$('backdrop').classList.remove('open');clearPlayer();
     }
+    function fillCityFilter(){
+      const country=$('countryFilter').value;
+      const selected=$('cityFilter').value;
+      const cities=[...new Set(cameras.filter(c=>(!country||c.country===country)&&c.city).map(c=>c.city))].sort((a,b)=>a.localeCompare(b,'ru'));
+      $('cityFilter').innerHTML='<option value="">Все города ('+cities.length+')</option>'+cities.map(city=>'<option value="'+escapeHtml(city)+'">'+escapeHtml(city)+'</option>').join('');
+      if(cities.includes(selected))$('cityFilter').value=selected;
+    }
     function fillFilters(data){
       $('countryFilter').innerHTML='<option value="">Все страны</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
       $('categoryFilter').innerHTML='<option value="">Все категории</option>'+(data.categories||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
       $('countryCount').textContent=(data.countries||[]).length;
+      fillCityFilter();
     }
     function renderCameras(items){
       clusters.clearLayers();
@@ -211,9 +231,10 @@
       const q=$('search').value.trim().toLocaleLowerCase();
       const country=$('countryFilter').value;
       const category=$('categoryFilter').value;
+      const city=$('cityFilter').value;
       const stream=$('streamFilter').value;
       const found=cameras.filter(c=>
-        (!country||c.country===country)&&(!category||c.category===category)&&
+        (!country||c.country===country)&&(!city||c.city===city)&&(!category||c.category===category)&&
         (!stream||(stream==='image'?c.stream_type==='image':c.stream_type!=='image'))&&
         (!q||(c.name+' '+c.city+' '+c.country+' '+c.category).toLocaleLowerCase().includes(q))
       );
@@ -232,7 +253,7 @@
       }catch(error){console.error(error);$('cameraCount').textContent='—';notify('Не удалось загрузить каталог камер. Обнови страницу позже.')}
     }
     $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
-    $('countryFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',applyFilters);
+    $('countryFilter').addEventListener('change',()=>{fillCityFilter();applyFilters()});$('cityFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',applyFilters);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
     $('mapMode').onclick=()=>setMapMode(activeMapMode==='hybrid'?'street':'hybrid');
     $('zoomIn').onclick=()=>map.zoomIn();$('zoomOut').onclick=()=>map.zoomOut();
