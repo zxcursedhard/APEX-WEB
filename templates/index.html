@@ -722,9 +722,21 @@
       }else scheduleCameraViewport(120);
     });
     $('cityFilter').addEventListener('change',()=>{
-      const country=$('countryFilter').value;
+      let country=$('countryFilter').value;
       const city=$('cityFilter').value;
-      const centre=catalogCityCentres[country]?.[city];
+      let centre=catalogCityCentres[country]?.[city];
+      if(city&&!centre&&!country){
+        for(const [code,cityMap] of Object.entries(catalogCityCentres)){
+          if(cityMap&&cityMap[city]){
+            country=code;
+            centre=cityMap[city];
+            $('countryFilter').value=code;
+            fillCityFilter();
+            $('cityFilter').value=city;
+            break;
+          }
+        }
+      }
       if(centre&&map){
         map.flyTo([Number(centre[0]),Number(centre[1])],11,{duration:.7});
         scheduleCameraViewport(900);
