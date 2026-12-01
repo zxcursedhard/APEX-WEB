@@ -279,20 +279,37 @@ def _download_pocketworld_russia():
         sources = item.get("sources") if isinstance(item.get("sources"), dict) else {}
         url = (item.get("stream_url") or item.get("streamUrl") or item.get("hls_url")
                or item.get("hlsUrl") or item.get("video_url") or item.get("snapshot_url")
-               or item.get("snapshotUrl") or item.get("image_url") or item.get("url"))
+               or item.get("snapshotUrl") or item.get("image_url") or item.get("url")
+               or item.get("stream"))
         if not url and isinstance(sources, dict):
             streams = sources.get("streams") or []
             if isinstance(streams, str):
                 url = streams
             elif isinstance(streams, list) and streams:
                 url = streams[0]
+            if not url:
+                youtube = sources.get("youtube") or []
+                if isinstance(youtube, str):
+                    url = youtube
+                elif isinstance(youtube, list) and youtube:
+                    url = youtube[0]
         if not isinstance(url, str) or not url.startswith("https://"):
             continue
 
         fmt = str(item.get("stream_type") or item.get("streamType") or item.get("format")
                   or item.get("type") or "").lower()
         low = url.lower()
-        if "image" in fmt or "snapshot" in fmt or any(x in low for x in (".jpg", ".jpeg", ".png", ".webp")):
+        youtube_id = item.get("youtube_id") or item.get("youtubeId")
+        if "youtube" in fmt or "youtu.be/" in low or "youtube.com/" in low:
+            if not youtube_id:
+                for marker in ("youtu.be/", "youtube.com/embed/", "youtube.com/live/", "youtube.com/watch?v="):
+                    if marker in low:
+                        youtube_id = url.split(marker, 1)[1].split("&", 1)[0].split("?", 1)[0].split("/", 1)[0]
+                        break
+            if not youtube_id:
+                continue
+            stream_type = "youtube"
+        elif "image" in fmt or "snapshot" in fmt or any(x in low for x in (".jpg", ".jpeg", ".png", ".webp")):
             stream_type = "image"
         elif "mjpeg" in fmt or "multipart" in low:
             stream_type = "mjpeg"
@@ -321,7 +338,10 @@ def _download_pocketworld_russia():
             "coordinates_quality": "provider",
             "last_verified": item.get("updated_at") or item.get("last_checked"),
             "status": "listed",
-        })
+        }
+        if stream_type == "youtube":
+            camera["youtube_id"] = youtube_id
+        result.append(camera)
     if not result:
         raise ValueError("PocketWorld Russia catalog contained no supported direct streams or snapshots")
     return result
