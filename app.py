@@ -16,6 +16,7 @@ log = logging.getLogger("apex-web")
 # The upstream dataset reviews operator terms and excludes sources it could not clear.
 DATA_VERSION = "v4.0.0"
 DATA_COUNTRIES = ("US", "ID", "TH", "NO", "TW", "DE")
+RUSSIA_DATA_URL = "https://raw.githubusercontent.com/Phaviwylera/godseye/main/data/regions/RU.json"
 DATA_URL = (
     "https://raw.githubusercontent.com/william-ricchiuti/"
     "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
@@ -26,7 +27,7 @@ SNAPSHOT_URL = (
     + SNAPSHOT_REVISION + "/cameras.json"
 )
 CACHE_SECONDS = 6 * 60 * 60
-CACHE_FILE = "/tmp/apex-web-camera-catalog-v5.json"
+CACHE_FILE = "/tmp/apex-web-camera-catalog-v6.json"
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -160,6 +161,59 @@ def _download_snapshot_catalog():
     return result
 
 
+
+def _download_russia_catalog():
+    """Load the public Russia-only camera pack from the MIT-licensed Argus index."""
+    req = urllib.request.Request(
+        RUSSIA_DATA_URL,
+        headers={"User-Agent": "APEX-WEB/2.1 (public-camera-map)", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=25) as response:
+        raw = response.read(2 * 1024 * 1024 + 1)
+    if len(raw) > 2 * 1024 * 1024:
+        raise ValueError("Russia camera registry is unexpectedly large")
+    payload = json.loads(raw.decode("utf-8"))
+    entries = payload.get("cams", []) if isinstance(payload, dict) else []
+    if not isinstance(entries, list):
+        raise ValueError("Russia camera registry has an unexpected format")
+    result = []
+    type_map = {"m3u8": "hls", "hls": "hls", "mp4": "mp4", "mjpeg": "mjpeg", "image": "image"}
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        stream_type = type_map.get(str(item.get("stype") or "").lower())
+        stream_url = item.get("stream") or ""
+        if not stream_type or not isinstance(stream_url, str) or not stream_url.startswith("https://"):
+            continue
+        try:
+            lat, lng = float(item.get("lat")), float(item.get("lon"))
+        except (TypeError, ValueError):
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            continue
+        if item.get("status") not in ("live", "unknown", None):
+            continue
+        camera_id = str(item.get("id") or hashlib.sha1(stream_url.encode("utf-8")).hexdigest()[:14])
+        result.append({
+            "id": "ru-" + camera_id,
+            "name": (item.get("name") or "Публичная камера").strip(),
+            "city": (item.get("place") or item.get("region") or "Россия").strip(),
+            "country": "RU",
+            "lat": lat,
+            "lng": lng,
+            "category": "traffic",
+            "stream_type": stream_type,
+            "stream_url": stream_url,
+            "source_url": item.get("page") or stream_url,
+            "attribution": item.get("attr") or "Argus global camera index (MIT); original operator retains rights",
+            "source": "argus",
+            "resolution": None,
+            "coordinates_quality": "registry",
+            "last_verified": None,
+            "status": "listed",
+        })
+    return result
+
 def _read_disk_cache():
     try:
         with open(CACHE_FILE, "r", encoding="utf-8") as file:
@@ -239,10 +293,11 @@ def get_camera_catalog(force=False):
                     for country in DATA_COUNTRIES
                 }
                 futures[pool.submit(_download_snapshot_catalog)] = ("snapshot", "Open Eagle Eye")
+                futures[pool.submit(_download_russia_catalog)] = ("russia", "Russia / Argus")
                 for future in concurrent.futures.as_completed(futures):
                     kind, label = futures[future]
                     try:
-                        if kind == "snapshot":
+                        if kind in ("snapshot", "russia"):
                             loaded.extend(future.result())
                             continue
                         _, payload = future.result()
