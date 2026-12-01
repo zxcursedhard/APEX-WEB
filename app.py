@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 10
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v10.json")
+CAMERA_CACHE_SCHEMA = 11
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v11.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -287,12 +287,18 @@ def _pocketworld_page_entries(payload):
 
 def _pocketworld_url(value):
     if isinstance(value, str):
-        return value.strip()
+        candidate = value.strip()
+        return candidate if candidate.startswith(("https://", "http://")) else ""
     if isinstance(value, dict):
-        for key in ("url", "href", "src", "stream", "image"):
-            candidate = value.get(key)
-            if isinstance(candidate, str) and candidate.startswith(("https://", "http://")):
-                return candidate.strip()
+        for key in (
+            "url", "href", "src", "stream", "image", "m3u8", "m3u8_url",
+            "hls", "hls_url", "playlist", "playback_url", "direct_url",
+            "video_url", "image_url", "snapshot_url", "embed_url",
+            "player_url", "iframe_url", "watch_url", "page_url",
+        ):
+            candidate = _pocketworld_url(value.get(key))
+            if candidate:
+                return candidate
     if isinstance(value, list):
         for entry in value:
             candidate = _pocketworld_url(entry)
@@ -493,9 +499,10 @@ def _download_pocketworld_russia():
             item.get("city") or item.get("place") or item.get("locality")
             or item.get("settlement") or item.get("town") or item.get("city_name")
             or location_obj.get("city") or location_obj.get("name")
-            or item.get("region") or item.get("district") or "Россия"
+            or item.get("region") or item.get("district") or ""
         )
-        city = text_value(city_raw, "Россия")
+        # Unknown location remains searchable but is not falsely labelled as a city.
+        city = text_value(city_raw, "")
         city = city_names.get(city.casefold(), city)
         coordinates_quality = "provider"
 
@@ -522,15 +529,20 @@ def _download_pocketworld_russia():
         for key in (
             "stream_url", "streamUrl", "hls_url", "hlsUrl", "video_url", "videoUrl",
             "m3u8_url", "m3u8", "snapshot_url", "snapshotUrl", "image_url", "imageUrl",
+            "thumbnail_url", "thumbnailUrl", "frame_url", "frameUrl", "playback_url",
             "feed_url", "feedUrl", "direct_url", "directUrl", "player_url", "playerUrl",
-            "watch_url", "page_url", "embed_url", "url",
+            "watch_url", "page_url", "embed_url", "iframe_url", "media_url", "url",
         ):
             url = _pocketworld_url(item.get(key))
             if url:
                 break
         if not url:
             for source_map in (sources, media, urls):
-                for key in ("stream", "hls", "m3u8", "video", "snapshot", "image", "youtube", "embed", "player", "iframe", "page", "website"):
+                for key in (
+                    "stream", "hls", "m3u8", "video", "snapshot", "image", "youtube",
+                    "embed", "player", "iframe", "page", "website", "playback",
+                    "thumbnail", "frame", "still", "direct", "web",
+                ):
                     url = _pocketworld_url(source_map.get(key))
                     if url:
                         break
