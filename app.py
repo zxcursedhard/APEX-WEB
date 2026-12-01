@@ -925,9 +925,10 @@ def get_camera_catalog(force=False):
         _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + PocketWorld Russia + Famelack + direct public links"
         _cache_errors = errors
         _write_disk_cache(_camera_cache)
-        log.info("Loaded %s public camera records (%s video, %s snapshots, %s source links)",
+        log.info("Loaded %s public camera records (%s live streams, %s MP4 clips, %s snapshots, %s source links)",
                  len(_camera_cache),
-                 sum(1 for item in _camera_cache if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
+                 sum(1 for item in _camera_cache if item.get("stream_type") in ("hls", "mjpeg", "youtube")),
+                 sum(1 for item in _camera_cache if item.get("stream_type") == "mp4"),
                  sum(1 for item in _camera_cache if item.get("stream_type") == "image"),
                  sum(1 for item in _camera_cache if item.get("stream_type") == "external"))
         return _camera_cache, _cache_source, list(_cache_errors)
