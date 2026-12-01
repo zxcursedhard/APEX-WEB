@@ -23,10 +23,19 @@ jobs:
           set -Eeuo pipefail
           python - <<'PY'
           import ast
+          import re
           from pathlib import Path
           ast.parse(Path("app.py").read_text(encoding="utf-8"))
-          print("APEX WEB Python syntax: OK")
+          html = Path("templates/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script\\b[^>]*>([\\s\\S]*?)</script\\s*>', html, flags=re.I)
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit("No inline JavaScript found")
+          Path("/tmp/apex-web-inline.js").write_text(inline[-1], encoding="utf-8")
+          print("APEX WEB Python and JavaScript extracted: OK")
           PY
+          node --check /tmp/apex-web-inline.js
+          echo "APEX WEB JavaScript syntax: OK"
           docker compose -f docker-compose.yml config -q
           echo "APEX WEB Compose definition: OK"
 
