@@ -155,7 +155,8 @@
     function showPlayerError(message,camera){
       const player=$('player');
       player.innerHTML='<div class="player-empty"><strong>Поток сейчас недоступен</strong><span>'+escapeHtml(message)+'</span><a href="'+escapeHtml(camera.source_url)+'" target="_blank" rel="noopener noreferrer">Открыть оригинальный поток ↗</a></div>';
-      $('cameraHint').textContent='APEX не подменяет и не ретранслирует чужое видео. Источник может быть временно выключен или ограничивать встроенный плеер.';
+      $('cameraStatus').textContent='ИСТОЧНИК НЕДОСТУПЕН';
+      $('cameraHint').textContent='APEX не подменяет и не ретранслирует чужое видео. Источник может быть временно выключен, ограничивать встроенный плеер или требовать просмотра на сайте оператора.';
     }
     function clearPlayer(){
       if(currentHls){try{currentHls.destroy()}catch(e){}currentHls=null}
@@ -168,19 +169,23 @@
       $('cameraCity').textContent=[camera.city,camera.country].filter(Boolean).join(' · ');
       $('sourceLink').href=camera.source_url;
       $('cameraCredit').innerHTML='<b>Оператор / атрибуция:</b> '+escapeHtml(camera.attribution||camera.source||'Публичный источник')+' · <b>Тип:</b> '+escapeHtml(camera.stream_type.toUpperCase())+(camera.resolution?' · '+escapeHtml(camera.resolution):'');
-      $('cameraStatus').textContent='ИСТОЧНИК В КАТАЛОГЕ';
+      $('cameraStatus').textContent='ПОДКЛЮЧЕНИЕ К ИСТОЧНИКУ…';
       $('cameraHint').textContent='Поток принадлежит оператору камеры. Доступность может меняться независимо от APEX WEB.';
       const player=$('player'), url=camera.stream_url;
       if(camera.stream_type==='hls'){
         const video=document.createElement('video');
         video.controls=true;video.autoplay=true;video.muted=true;video.playsInline=true;video.preload='none';
+        video.addEventListener('playing',()=>{$('cameraStatus').textContent='В ЭФИРЕ';});
+        video.addEventListener('waiting',()=>{$('cameraStatus').textContent='БУФЕРИЗАЦИЯ';});
+        video.addEventListener('stalled',()=>{$('cameraStatus').textContent='ОЖИДАНИЕ ДАННЫХ';});
         player.appendChild(video);
         video.addEventListener('error',()=>showPlayerError('Браузер не смог открыть видеопоток. Проверь оригинальный источник.',camera),{once:true});
         if(window.Hls&&Hls.isSupported()){
           let networkRetries=0,mediaRetries=0;
           currentHls=new Hls({enableWorker:true,lowLatencyMode:true,liveSyncDurationCount:2,liveMaxLatencyDurationCount:4,maxLiveSyncPlaybackRate:1.15,backBufferLength:10,maxBufferLength:12,maxMaxBufferLength:20});
           currentHls.loadSource(url);currentHls.attachMedia(video);
-          currentHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+          currentHls.on(Hls.Events.MANIFEST_PARSED,()=>{ $('cameraStatus').textContent='ПОТОК НАЙДЕН · ЗАПУСК'; video.play().catch(()=>{}); });
+          currentHls.on(Hls.Events.FRAG_LOADED,()=>{ if(!video.paused) $('cameraStatus').textContent='В ЭФИРЕ'; });
           currentHls.on(Hls.Events.ERROR,(event,data)=>{
             if(data.fatal){
               if(data.type===Hls.ErrorTypes.NETWORK_ERROR&&networkRetries<2){networkRetries++;currentHls.startLoad();return}
@@ -196,9 +201,11 @@
         const video=document.createElement('video');
         video.controls=true;video.autoplay=true;video.muted=true;video.playsInline=true;video.preload='metadata';video.src=url;
         video.addEventListener('error',()=>showPlayerError('MP4-поток недоступен или заблокирован оператором.',camera),{once:true});
+        video.addEventListener('playing',()=>{$('cameraStatus').textContent='В ЭФИРЕ';});
         player.appendChild(video);video.play().catch(()=>{});
       }else if(camera.stream_type==='mjpeg'||camera.stream_type==='image'){
         const image=document.createElement('img');image.alt='Публичная камера '+camera.name;image.src=url;
+        image.addEventListener('load',()=>{$('cameraStatus').textContent='КАДР ПОЛУЧЕН';});
         image.addEventListener('error',()=>showPlayerError('Камера не отдаёт изображение или соединение отклонено.',camera),{once:true});
         player.appendChild(image);
         if(camera.stream_type==='image'){
