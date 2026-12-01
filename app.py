@@ -507,6 +507,13 @@ def cameras():
 
     countries = sorted({item["country"] for item in items if item["country"]})
     categories = sorted({item["category"] for item in items if item["category"]})
+    cities_by_country = {}
+    for item in items:
+        code = item.get("country") or ""
+        city = item.get("city") or ""
+        if code and city and city != "Worldwide":
+            cities_by_country.setdefault(code, set()).add(city)
+    cities_by_country = {code: sorted(cities) for code, cities in cities_by_country.items()}
     return jsonify({
         "ok": bool(items),
         "loading": loading and not bool(items),
@@ -516,6 +523,7 @@ def cameras():
         "total": len(items),
         "countries": countries,
         "categories": categories,
+        "cities_by_country": cities_by_country,
         "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
         "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
         "source_links": sum(1 for item in items if item.get("stream_type") == "external"),
