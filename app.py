@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 13
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v13.json")
+CAMERA_CACHE_SCHEMA = 14
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v14.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
