@@ -332,7 +332,7 @@ def _write_disk_cache(items):
         os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
         temp = CACHE_FILE + ".tmp"
         with open(temp, "w", encoding="utf-8") as file:
-            json.dump({"cameras": items, "saved_at": int(time.time())}, file, separators=(",", ":"))
+            json.dump({"cameras": items, "saved_at": int(_cache_time) if _cache_time else 0}, file, separators=(",", ":"))
         os.replace(temp, CACHE_FILE)
     except OSError as exc:
         log.warning("Could not persist camera cache: %s", exc)
@@ -451,7 +451,8 @@ def get_camera_catalog(force=False):
                     log.warning("Camera source %s failed: %s", label, exc)
 
         _camera_cache = _dedupe_cameras(loaded)
-        _cache_time = time.time()
+        # Successful provider data is fresh for the configured TTL; total failure retries after five minutes.
+        _cache_time = time.time() if completed_sources else time.time() - CACHE_SECONDS + 300
         _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + Famelack + direct public links"
         _cache_errors = errors
         _write_disk_cache(_camera_cache)
