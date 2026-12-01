@@ -958,7 +958,9 @@ def cameras():
         filtered = [item for item in filtered if item["category"].casefold() == category]
     stream = (request.args.get("stream") or "all").strip().casefold()
     if stream == "video":
-        filtered = [item for item in filtered if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")]
+        filtered = [item for item in filtered if item.get("stream_type") in ("hls", "mjpeg", "youtube")]
+    elif stream == "clip":
+        filtered = [item for item in filtered if item.get("stream_type") == "mp4"]
     elif stream == "image":
         filtered = [item for item in filtered if item.get("stream_type") == "image"]
     elif stream == "external":
@@ -995,12 +997,14 @@ def cameras():
         "countries": countries,
         "categories": categories,
         "cities_by_country": cities_by_country,
-        "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
+        "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "youtube")),
+        "clips": sum(1 for item in items if item.get("stream_type") == "mp4"),
         "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
         "source_links": sum(1 for item in items if item.get("stream_type") == "external"),
         "russia_total": len(ru_items),
         "russia_mapped": sum(1 for item in ru_items if item.get("lat") is not None and item.get("lng") is not None),
-        "russia_video": sum(1 for item in ru_items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
+        "russia_video": sum(1 for item in ru_items if item.get("stream_type") in ("hls", "mjpeg", "youtube")),
+        "russia_clips": sum(1 for item in ru_items if item.get("stream_type") == "mp4"),
         "russia_snapshots": sum(1 for item in ru_items if item.get("stream_type") == "image"),
         "source": source,
         "errors": errors,
