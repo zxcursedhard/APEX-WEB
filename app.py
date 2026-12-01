@@ -301,7 +301,7 @@ def _download_pocketworld_russia():
                   or item.get("type") or "").lower()
         low = url.lower()
         youtube_id = item.get("youtube_id") or item.get("youtubeId")
-        if "youtube" in fmt or "youtu.be/" in low or "youtube.com/" in low:
+        if "youtube" in fmt or "youtu.be/" in low or "youtube.com/" in low or "youtube-nocookie.com/" in low:
             if not youtube_id:
                 for marker in ("youtu.be/", "youtube.com/embed/", "youtube-nocookie.com/embed/", "youtube.com/live/", "youtube.com/watch?v="):
                     if marker in low:
