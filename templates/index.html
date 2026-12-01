@@ -89,7 +89,7 @@
     <a href="https://opencctv.org/cameras/russia/moscow" target="_blank" rel="noopener noreferrer"><div><b>OpenCCTV — Москва</b><small>Дополнительные дорожные и городские камеры; часть плееров открывается на сайте источника</small></div><span>Открыть ↗</span></a>
     <a href="https://www.geocam.ru/en/in/russia/" target="_blank" rel="noopener noreferrer"><div><b>Geocam — Россия · 1 714 записей</b><small>Разделение по федеральным округам и категориям</small></div><span>Открыть ↗</span></a>
     <a href="https://www.geocam.ru/en/in/moscow/" target="_blank" rel="noopener noreferrer"><div><b>Geocam — Москва</b><small>Городские районы и страницы отдельных камер</small></div><span>Открыть ↗</span></a>
-    <a href="https://cam-world.ru/geo/europe/russia" target="_blank" rel="noopener noreferrer"><div><b>Cam-World — Россия · около 1 125 камер</b><small>HLS, YouTube, VK и RuTube; число зависит от статуса источников</small></div><span>Открыть ↗</span></a>
+    <a href="https://cam-world.ru/geo/europe/russia" target="_blank" rel="noopener noreferrer"><div><b>Cam-World — Россия · более 1 100 камер</b><small>HLS, YouTube, VK и RuTube; число зависит от статуса источников</small></div><span>Открыть ↗</span></a>
     <a href="https://webcamworld.ru/country/russia/" target="_blank" rel="noopener noreferrer"><div><b>WebcamWorld — Россия · 132 в эфире</b><small>Москва — 13; Санкт-Петербург — 34</small></div><span>Открыть ↗</span></a>
     <a href="https://webcamworld.ru/city/ru/moscow/" target="_blank" rel="noopener noreferrer"><div><b>WebcamWorld — камеры Москвы · 13</b><small>Прямые трансляции города на отдельной странице</small></div><span>Открыть ↗</span></a>
     <a href="https://bolotnaya.online/ru/cameras/ul-serafimovicha/" target="_blank" rel="noopener noreferrer"><div><b>Москва — Болотная площадь · HLS</b><small>ул. Серафимовича · 1440p · независимый публичный источник</small></div><span>Открыть ↗</span></a>
@@ -460,18 +460,27 @@
           },refreshSeconds*1000);
         }
       }else if(camera.stream_type==='external'){
+        const pageUrl=safeHttpUrl(camera.source_url||url,'');
         const box=document.createElement('div');
         box.className='player-empty';
-        const title=document.createElement('strong');
-        title.textContent='Просмотр доступен на странице источника';
+        box.style.cssText='position:absolute;inset:auto 10px 10px 10px;height:auto;min-height:0;background:#080d13dd;border:1px solid #ffffff22;border-radius:10px;padding:9px;z-index:2';
+        const title=document.createElement('strong');title.textContent='Источник камеры';
         const description=document.createElement('span');
-        description.textContent='Этот каталог не публикует прямой поток для встраивания. Откроется исходная карточка камеры с актуальным способом просмотра.';
+        description.textContent='Пробую открыть официальный плеер прямо внутри APEX. Если владелец запрещает встраивание, используй кнопку ниже.';
         const link=document.createElement('a');
-        link.href=camera.source_url||url;link.target='_blank';link.rel='noopener noreferrer';
-        link.textContent='Открыть камеру ↗';
-        box.append(title,description,link);player.appendChild(box);
-        $('cameraStatus').textContent='ВНЕШНЯЯ ПУБЛИЧНАЯ КАМЕРА';
-        $('cameraHint').textContent='Точка и координаты взяты из открытого каталога. Воспроизведение остаётся на странице источника; APEX не копирует чужой поток.';
+        link.href=pageUrl||'#';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть оригинал ↗';
+        box.append(title,description,link);
+        if(pageUrl){
+          const frame=document.createElement('iframe');
+          frame.src=pageUrl;frame.title='Публичная камера '+camera.name;frame.loading='lazy';
+          frame.referrerPolicy='no-referrer';
+          frame.setAttribute('sandbox','allow-scripts allow-forms allow-presentation');
+          frame.allow='autoplay; fullscreen; picture-in-picture';frame.allowFullscreen=true;
+          frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;background:#000';
+          player.style.position='relative';player.appendChild(frame);player.appendChild(box);
+          $('cameraStatus').textContent='ПОПЫТКА ВСТРОЕННОГО ПРОСМОТРА';
+        }else{player.appendChild(box);$('cameraStatus').textContent='ТОЛЬКО ССЫЛКА'}
+        $('cameraHint').textContent='Встраивание работает только если это разрешено оператором. APEX не обходит защиту сайта и не копирует чужой видеопоток.';
       }else if(camera.stream_type==='youtube'&&camera.youtube_id){
         const iframe=document.createElement('iframe');
         iframe.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(camera.youtube_id)+'?autoplay=1&mute=1&rel=0';
@@ -624,7 +633,7 @@
 
       const zoom=map.getZoom();
       const overview=zoom<4&&!$('countryFilter').value&&!$('cityFilter').value;
-      const pageSize=overview?2000:5000;
+      // Fast first paint on phones; append later pages progressively.\n      const pageSize=overview?1200:1000;
       const params=selectedCameraParams();
       params.set('bbox',[west,south,east,north].join(','));
       params.set('offset','0');
@@ -640,21 +649,32 @@
         let visible=Array.isArray(page.cameras)?page.cameras.slice():[];
         const expected=Number(page.count)||visible.length;
         const sampled=Boolean(page.sampled);
+        if(requestId!==viewportRequestId)return;
+        cameras=visible;
+        renderCameras(visible);
+        fillCityFilter();
+        $('cameraCount').textContent=sampled
+          ? visible.length.toLocaleString('ru-RU')+' точек · '+expected.toLocaleString('ru-RU')+' записей в области'
+          : visible.length.toLocaleString('ru-RU')+' камер · загружаю остальные…';
+        // Draw the first batch immediately; continue in the background. Moving
+        // the map aborts the old request so stale batches never overwrite it.
         while(!sampled&&visible.length<expected){
           const nextParams=new URLSearchParams(params);
           nextParams.set('offset',String(visible.length));
           page=await apiGetJson('/api/cameras?'+nextParams.toString(),15000,viewportAbort.signal);
           if(requestId!==viewportRequestId)return;
           if(!Array.isArray(page.cameras)||!page.cameras.length)break;
-          visible.push(...page.cameras);
+          const batch=page.cameras;
+          visible.push(...batch);cameras=visible;
+          renderCameras(batch,true);
+          $('cameraCount').textContent=visible.length.toLocaleString('ru-RU')+' / '+expected.toLocaleString('ru-RU')+' камер в области';
+          await new Promise(resolve=>setTimeout(resolve,35));
         }
         if(requestId!==viewportRequestId)return;
         cameras=visible;
-        renderCameras(cameras);
-        fillCityFilter();
         $('cameraCount').textContent=sampled
-          ? cameras.length.toLocaleString('ru-RU')+' точек · '+expected.toLocaleString('ru-RU')+' записей в области'
-          : cameras.length.toLocaleString('ru-RU')+' камер в области';
+          ? visible.length.toLocaleString('ru-RU')+' точек · '+expected.toLocaleString('ru-RU')+' записей в области'
+          : visible.length.toLocaleString('ru-RU')+' камер в области';
         lastViewportTotal=Number(page.total)||lastViewportTotal;
       }catch(error){
         if(error.name==='AbortError')return;
