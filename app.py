@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 11
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v11.json")
+CAMERA_CACHE_SCHEMA = 12
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v12.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -242,8 +242,10 @@ def _download_russia_catalog():
         if item.get("status") not in ("live", "unknown", None):
             continue
         camera_id = str(item.get("id") or hashlib.sha1(stream_url.encode("utf-8")).hexdigest()[:14])
-        place = (item.get("place") or item.get("region") or "Россия").strip()
+        place = (item.get("place") or item.get("region") or "").strip()
         city = city_names.get(place.casefold(), place)
+        if city.casefold() in ("россия", "russia", "ru"):
+            city = ""
         result.append({
             "id": "ru-" + camera_id,
             "name": (item.get("name") or "Публичная камера").strip(),
@@ -747,6 +749,7 @@ def _direct_camera_seeds():
         {"id":"seed-vladivostok-golden-bridge","name":"Владивосток — Золотой мост","city":"Владивосток","country":"RU","lat":43.1056,"lng":131.9004,"category":"city","stream_type":"hls","stream_url":"https://hls7.vladlink.ru/live/vlcam_117/playlist.m3u8","source_url":"https://hls7.vladlink.ru/live/vlcam_117/playlist.m3u8","attribution":"Vladlink; original operator retains rights","source":"vladlink","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
         {"id":"seed-earthcam-times-square","name":"New York — Times Square (EarthCam)","city":"New York","country":"US","lat":40.7580,"lng":-73.9855,"category":"city","stream_type":"hls","stream_url":"https://videos3.earthcam.com/fecnetwork/hdtimes10.flv/chunklist_w860796899.m3u8","source_url":"https://www.earthcam.com/","attribution":"EarthCam; original operator retains rights","source":"earthcam","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
         {"id":"seed-earthcam-abbey-road","name":"London — Abbey Road (EarthCam)","city":"London","country":"GB","lat":51.5320,"lng":-0.1777,"category":"city","stream_type":"hls","stream_url":"https://videos.earthcam.com/fecnetwork/AbbeyRoadHD1.flv/chunklist_w1165791991.m3u8","source_url":"https://www.earthcam.com/","attribution":"EarthCam; original operator retains rights","source":"earthcam","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
+        {"id":"seed-bolotnaya-serafimovicha","name":"Москва — Болотная площадь (ул. Серафимовича)","city":"Москва","country":"RU","lat":55.7447,"lng":37.6208,"category":"city","stream_type":"hls","stream_url":"https://cam.bolotnaya.online/boloto_new/index.m3u8","source_url":"https://bolotnaya.online/ru/cameras/ul-serafimovicha/","attribution":"Bolotnaya Online; independent open-source local project","source":"bolotnaya-online","resolution":"1440p","coordinates_quality":"provider-published","last_verified":"2026-12-01","status":"listed"},
         {"id":"seed-earthcam-moscow-skyline","name":"Москва — Moscow Skyline Cam (EarthCam)","city":"Москва","country":"RU","lat":55.7262,"lng":37.5636,"category":"city","stream_type":"hls","stream_url":"https://videos-3.earthcam.com/fecnetwork/moscowHD1.flv/playlist.m3u8","source_url":"https://opencam.live/cameras/russia/moscow/moscow-skyline-cam-699cce","attribution":"EarthCam stream via OpenCam; original operator retains rights","source":"earthcam-opencam","resolution":"800x450","coordinates_quality":"camera-level","last_verified":"2026-11-22","status":"listed"},
         {"id":"opencam-moscow-city","name":"Москва — Moscow City (каталог OpenCam)","city":"Москва","country":"RU","lat":55.7500,"lng":37.5624,"category":"webcam","stream_type":"external","stream_url":"https://opencam.live/cameras/russia/moscow/moscow-city-ee81da","source_url":"https://opencam.live/cameras/russia/moscow/moscow-city-ee81da","attribution":"OpenCam directory; view and playback at source; original operator retains rights","source":"opencam-directory","resolution":"400x224","coordinates_quality":"camera-level (OpenCam published coordinates)","last_verified":"2026-11-30","status":"source_only"},
         {"id":"opencam-moscow-sky-camera","name":"Москва — Moscow Sky Camera (снимок)","city":"Москва","country":"RU","lat":55.7558,"lng":37.6173,"category":"webcam","stream_type":"external","stream_url":"https://opencam.live/cameras/russia/moscow/moscow-sky-camera-757b20","source_url":"https://opencam.live/cameras/russia/moscow/moscow-sky-camera-757b20","attribution":"OpenCam directory; view and playback at source; original operator retains rights","resolution":"1920x1080","coordinates_quality":"camera-level (OpenCam published coordinates)","last_verified":"2026-11-30","status":"source_only"},
