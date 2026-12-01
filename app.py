@@ -819,6 +819,13 @@ def cameras():
 @app.get("/api/catalog-status")
 def catalog_status():
     items, source, errors, loading = catalog_snapshot()
+    by_country = {}
+    by_source = {}
+    for item in items:
+        country = item.get("country") or "unknown"
+        provider = item.get("source") or "unknown"
+        by_country[country] = by_country.get(country, 0) + 1
+        by_source[provider] = by_source.get(provider, 0) + 1
     return jsonify({
         "ok": bool(items),
         "loading": loading,
@@ -830,6 +837,8 @@ def catalog_status():
         "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
         "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
         "source_links": sum(1 for item in items if item.get("stream_type") == "external"),
+        "by_country": by_country,
+        "by_source": by_source,
         "cached_at": int(_cache_time) if _cache_time else None,
     })
 
