@@ -95,6 +95,7 @@
   <div class="bottom-info">
     <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> загружено</span>
     <span><b id="catalogTotal">—</b> всего в каталоге</span>
+    <span><b id="russiaCount">—</b> Россия</span>
     <span><b id="videoCount">—</b> видео</span>
     <span><b id="snapshotCount">—</b> снимков</span>
     <span><b id="countryCount">—</b> стран</span>
@@ -268,6 +269,7 @@
     function fillFilters(data){
       catalogCities=data.cities_by_country||{};
       $('catalogTotal').textContent=Number(data.total||0).toLocaleString('ru-RU');
+      $('russiaCount').textContent=Number(data.russia_total||0).toLocaleString('ru-RU');
       $('videoCount').textContent=Number(data.video||0).toLocaleString('ru-RU');
       $('snapshotCount').textContent=Number(data.snapshots||0).toLocaleString('ru-RU');
       $('countryFilter').innerHTML='<option value="">Все страны ('+(data.countries||[]).length+')</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(countryLabel(c))+'</option>').join('');
@@ -281,6 +283,9 @@
       const bounds=[];
       const fragment=[];
       items.forEach(camera=>{
+        // Records without a published or defensible approximate coordinate stay searchable
+        // in the catalogue but must never become fake pins at (0, 0).
+        if(camera.lat===null||camera.lat===undefined||camera.lng===null||camera.lng===undefined)return;
         const lat=Number(camera.lat),lng=Number(camera.lng);
         if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return;
         const marker=L.marker([lat,lng],{icon,title:camera.name,keyboard:true});
@@ -381,6 +386,8 @@
           loops++;
           let status;
           try{status=await getJson('/api/catalog-status',8000)}catch(e){continue}
+          $('catalogTotal').textContent=Number(status.total||0).toLocaleString('ru-RU');
+          $('russiaCount').textContent=Number(status.russia_total||0).toLocaleString('ru-RU');
           $('videoCount').textContent=Number(status.video||0).toLocaleString('ru-RU');
           $('snapshotCount').textContent=Number(status.snapshots||0).toLocaleString('ru-RU');
           $('countryCount').textContent=String(Object.keys(catalogCities).length||$('countryFilter').options.length-1);
@@ -396,6 +403,12 @@
         // Once ingestion ends, re-fetch the final pages so updated URLs replace stale entries.
         if(!refreshing){
           const finalStatus=await getJson('/api/catalog-status',8000).catch(()=>null);
+          if(finalStatus){
+            $('catalogTotal').textContent=Number(finalStatus.total||0).toLocaleString('ru-RU');
+            $('russiaCount').textContent=Number(finalStatus.russia_total||0).toLocaleString('ru-RU');
+            $('videoCount').textContent=Number(finalStatus.video||0).toLocaleString('ru-RU');
+            $('snapshotCount').textContent=Number(finalStatus.snapshots||0).toLocaleString('ru-RU');
+          }
           const finalExpected=finalStatus?(activeStream==='video'?Number(finalStatus.video)||0:activeStream==='image'?Number(finalStatus.snapshots)||0:activeStream==='external'?Number(finalStatus.source_links)||0:Number(finalStatus.total)||0):0;
           if(finalExpected>cameras.length)await appendUntil(finalExpected);
         }
