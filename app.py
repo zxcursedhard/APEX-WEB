@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 15
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v15.json")
+CAMERA_CACHE_SCHEMA = 16
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v16.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -224,6 +224,19 @@ def _download_russia_catalog():
         "novosibirsk": "Новосибирск", "astrakhan": "Астрахань",
         "mezhdurechensk": "Междуреченск", "myski": "Мыски",
         "saint petersburg": "Санкт-Петербург",
+        "adler": "Адлер", "akhtubinsk": "Ахтубинск", "avachinsky": "Авачинский",
+        "aykhal": "Айхал", "azevo": "Азёво", "biysk": "Бийск", "bratsk": "Братск",
+        "karachay-cherkessia": "Карачаево-Черкесия", "khosta": "Хоста",
+        "kirisheva": "Кирише́ва", "krasnaya polyana": "Красная Поляна",
+        "lazarevskoye": "Лазаревское", "lensk": "Ленск", "mutnovsky": "Мутновский",
+        "nizhny arkhyz": "Нижний Архыз", "provideniya": "Провидения",
+        "saint petersburg": "Санкт-Петербург", "sankt-peterburg": "Санкт-Петербург",
+        "shikuka": "Поронайск", "sukhum": "Сухум", "zhupanovsky": "Жупановский",
+        "yaroslavl": "Ярославль", "kaluga": "Калуга", "pskov": "Псков",
+        "bobrovo": "Боброво", "vodniki": "Водники", "vorotynsk": "Воротынск",
+        "dzerzhinsky": "Дзержинский", "industrial district": "Индустриальный район",
+        "meshchansky": "Мещанский район", "tatarstan": "Татарстан",
+        "chebarkul": "Чебаркуль", "nizhny tagil": "Нижний Тагил",
     }
     type_map = {"m3u8": "hls", "hls": "hls", "mp4": "mp4", "mjpeg": "mjpeg", "image": "image"}
     for item in entries:
@@ -408,6 +421,19 @@ def _download_pocketworld_russia():
         "neryungri": "Нерюнгри", "severomorsk": "Североморск",
         "petropavlovsk-kamchatsky": "Петропавловск-Камчатский",
         "ulan-ude": "Улан-Удэ", "kirovsk": "Кировск",
+        "adler": "Адлер", "akhtubinsk": "Ахтубинск", "avachinsky": "Авачинский",
+        "aykhal": "Айхал", "azevo": "Азёво", "biysk": "Бийск", "bratsk": "Братск",
+        "karachay-cherkessia": "Карачаево-Черкесия", "khosta": "Хоста",
+        "kirisheva": "Кирише́ва", "krasnaya polyana": "Красная Поляна",
+        "lazarevskoye": "Лазаревское", "lensk": "Ленск", "mutnovsky": "Мутновский",
+        "nizhny arkhyz": "Нижний Архыз", "provideniya": "Провидения",
+        "saint petersburg": "Санкт-Петербург", "sankt-peterburg": "Санкт-Петербург",
+        "shikuka": "Поронайск", "sukhum": "Сухум", "zhupanovsky": "Жупановский",
+        "yaroslavl": "Ярославль", "kaluga": "Калуга", "pskov": "Псков",
+        "bobrovo": "Боброво", "vodniki": "Водники", "vorotynsk": "Воротынск",
+        "dzerzhinsky": "Дзержинский", "industrial district": "Индустриальный район",
+        "meshchansky": "Мещанский район", "tatarstan": "Татарстан",
+        "chebarkul": "Чебаркуль", "nizhny tagil": "Нижний Тагил",
     }
     # City-centre fallback is only used when the public directory supplies a
     # city but omits a camera coordinate. Such pins are explicitly marked
