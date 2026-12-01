@@ -93,7 +93,8 @@
     <p class="hint">Числа относятся к самим каталогам, а не к прямым потокам, импортированным в APEX. Снимок не является видео. Реальное время зависит от частоты обновления, доступности и разрешений каждого оператора.</p>
   </aside>
   <div class="bottom-info">
-    <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> камер</span>
+    <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> загружено</span>
+    <span><b id="catalogTotal">—</b> всего в каталоге</span>
     <span><b id="videoCount">—</b> видео</span>
     <span><b id="snapshotCount">—</b> снимков</span>
     <span><b id="countryCount">—</b> стран</span>
@@ -266,6 +267,7 @@
     }
     function fillFilters(data){
       catalogCities=data.cities_by_country||{};
+      $('catalogTotal').textContent=Number(data.total||0).toLocaleString('ru-RU');
       $('videoCount').textContent=Number(data.video||0).toLocaleString('ru-RU');
       $('snapshotCount').textContent=Number(data.snapshots||0).toLocaleString('ru-RU');
       $('countryFilter').innerHTML='<option value="">Все страны ('+(data.countries||[]).length+')</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(countryLabel(c))+'</option>').join('');
@@ -421,6 +423,8 @@
       navigator.geolocation.getCurrentPosition(pos=>map.flyTo([pos.coords.latitude,pos.coords.longitude],10,{duration:1}),()=>notify('Не удалось определить местоположение'),{enableHighAccuracy:true,timeout:9000});
     };
     document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+    // Always open on the full catalogue. The user can explicitly choose video-only.
+    $('streamFilter').value='';
     loadCameras();
   </script>
 </body>
