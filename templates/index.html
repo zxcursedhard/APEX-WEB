@@ -64,7 +64,7 @@
     <select class="filter" id="countryFilter" aria-label="Страна"><option value="">Все страны</option></select>
     <select class="filter" id="cityFilter" aria-label="Город"><option value="">Все города</option></select>
     <select class="filter" id="categoryFilter" aria-label="Категория"><option value="">Все категории</option></select>
-    <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="video" selected>Только живое видео</option><option value="">Все типы камер</option><option value="image">Только обновляемые снимки</option><option value="external">Внешние каталоги</option></select>
+    <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="" selected>Все камеры</option><option value="video">Только живое видео</option><option value="image">Только обновляемые снимки</option><option value="external">Внешние каталоги</option></select>
   </div>
   <div class="side-tools">
     <button class="tool map-mode" id="mapMode" title="Переключить тип карты">ГИБРИД</button>
@@ -323,9 +323,9 @@
     async function loadCameras(){
       $('cameraCount').textContent='Подключение к каталогу…';
       cameras=[];
-      const pageSize=1200;
-      const activeStream=$('streamFilter').value||'video';
-      const streamQuery='&stream='+encodeURIComponent(activeStream);
+      const pageSize=4000;
+      const activeStream=$('streamFilter').value;
+      const streamQuery=activeStream?'&stream='+encodeURIComponent(activeStream):'';
       const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       async function getJson(url,timeoutMs=10000){
         const controller=new AbortController();
