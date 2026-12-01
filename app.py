@@ -250,7 +250,7 @@ def _download_russia_catalog():
             "id": "ru-" + camera_id,
             "name": (item.get("name") or "Публичная камера").strip(),
             "city": city,
-            "country": item_country,
+            "country": "RU",
             "lat": lat,
             "lng": lng,
             "category": "traffic",
@@ -319,7 +319,7 @@ def _download_pocketworld_russia():
     page_count = 0
 
     for page_number in range(max_pages):
-        body = json.dumps({"country": "RU", "limit": limit, "offset": offset}).encode("utf-8")
+        body = json.dumps({"country": item_country, "limit": limit, "offset": offset}).encode("utf-8")
         req = urllib.request.Request(
             POCKETWORLD_QUERY_URL,
             data=body,
