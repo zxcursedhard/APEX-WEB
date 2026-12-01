@@ -27,7 +27,7 @@ SNAPSHOT_URL = (
     "https://raw.githubusercontent.com/stuchapin909/Open-Eagle-Eye/"
     + SNAPSHOT_REVISION + "/cameras.json"
 )
-CACHE_SECONDS = 3 * 60 * 60
+CACHE_SECONDS = 30 * 60
 CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v8.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
@@ -451,8 +451,13 @@ def get_camera_catalog(force=False):
                     log.warning("Camera source %s failed: %s", label, exc)
 
         _camera_cache = _dedupe_cameras(loaded)
-        # Successful provider data is fresh for the configured TTL; total failure retries after five minutes.
-        _cache_time = time.time() if completed_sources else time.time() - CACHE_SECONDS + 300
+        # Retry sooner when one or more catalogues fail; do not freeze partial results for the full TTL.
+        if completed_sources and errors:
+            _cache_time = time.time() - CACHE_SECONDS + 600
+        elif completed_sources:
+            _cache_time = time.time()
+        else:
+            _cache_time = time.time() - CACHE_SECONDS + 300
         _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + Famelack + direct public links"
         _cache_errors = errors
         _write_disk_cache(_camera_cache)
@@ -481,6 +486,13 @@ def cameras():
         filtered = [item for item in filtered if item["country"] == country]
     if category:
         filtered = [item for item in filtered if item["category"].casefold() == category]
+    stream = (request.args.get("stream") or "all").strip().casefold()
+    if stream == "video":
+        filtered = [item for item in filtered if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")]
+    elif stream == "image":
+        filtered = [item for item in filtered if item.get("stream_type") == "image"]
+    elif stream == "external":
+        filtered = [item for item in filtered if item.get("stream_type") == "external"]
     if query:
         filtered = [
             item for item in filtered
@@ -504,6 +516,9 @@ def cameras():
         "total": len(items),
         "countries": countries,
         "categories": categories,
+        "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
+        "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
+        "source_links": sum(1 for item in items if item.get("stream_type") == "external"),
         "source": source,
         "errors": errors,
         "license": "source-specific; see per-camera attribution",
