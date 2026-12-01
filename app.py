@@ -1089,11 +1089,19 @@ def cameras():
             and west <= float(item["lng"]) <= east
         ]
 
+    viewport_total = len(filtered)
     try:
         offset = max(0, int(request.args.get("offset", "0")))
         limit = min(50000, max(1, int(request.args.get("limit", "50000"))))
     except ValueError:
         offset, limit = 0, 10000
+
+    overview = request.args.get("overview") == "1"
+    sampled = False
+    if overview and offset == 0 and viewport_total > limit:
+        stride = max(1, (viewport_total + limit - 1) // limit)
+        filtered = filtered[::stride][:limit]
+        sampled = True
 
     countries = sorted({item["country"] for item in items if item["country"]})
     categories = sorted({item["category"] for item in items if item["category"]})
@@ -1124,7 +1132,9 @@ def cameras():
         "loading": loading and not bool(items),
         "refresh_running": loading,
         "cached_at": int(_cache_time) if _cache_time else None,
-        "count": len(filtered),
+        "count": viewport_total,
+        "returned_count": len(filtered[offset:offset + limit]),
+        "sampled": sampled,
         "total": len(items),
         "countries": countries,
         "categories": categories,
