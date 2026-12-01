@@ -17,6 +17,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate source syntax before touching the VPS
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          ast.parse(Path("app.py").read_text(encoding="utf-8"))
+          print("APEX WEB Python syntax: OK")
+          PY
+          docker compose -f docker-compose.yml config -q
+          echo "APEX WEB Compose definition: OK"
+
       - name: Validate deployment secrets and source
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
