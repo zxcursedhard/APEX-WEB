@@ -303,7 +303,7 @@ def _download_pocketworld_russia():
         youtube_id = item.get("youtube_id") or item.get("youtubeId")
         if "youtube" in fmt or "youtu.be/" in low or "youtube.com/" in low:
             if not youtube_id:
-                for marker in ("youtu.be/", "youtube.com/embed/", "youtube.com/live/", "youtube.com/watch?v="):
+                for marker in ("youtu.be/", "youtube.com/embed/", "youtube-nocookie.com/embed/", "youtube.com/live/", "youtube.com/watch?v="):
                     if marker in low:
                         youtube_id = url.split(marker, 1)[1].split("&", 1)[0].split("?", 1)[0].split("/", 1)[0]
                         break
