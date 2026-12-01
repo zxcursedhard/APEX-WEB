@@ -1,3 +1,4 @@
+import base64
 import concurrent.futures
 import hashlib
 import json
@@ -127,10 +128,23 @@ def _download_snapshot_catalog():
         raise ValueError("Open Eagle Eye registry exceeds the 80 MiB safety limit")
     if raw.startswith(b"version https://git-lfs.github.com/spec/v1"):
         raise ValueError("GitHub returned an LFS pointer instead of the camera registry")
-    payload = json.loads(raw.decode("utf-8"))
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Open Eagle Eye returned non-JSON data") from exc
+
+    # GitHub's raw media type returns the LFS object directly. Some API/CDN
+    # paths may instead return the regular Contents API envelope with base64 content.
+    if isinstance(payload, dict) and payload.get("encoding") == "base64" and isinstance(payload.get("content"), str):
+        try:
+            decoded = base64.b64decode(payload["content"], validate=False)
+            payload = json.loads(decoded.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Could not decode the GitHub Contents API LFS payload") from exc
+
     entries = payload.get("cameras", []) if isinstance(payload, dict) else payload
-    if not isinstance(entries, list):
-        raise ValueError("Open Eagle Eye registry has an unexpected format")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Open Eagle Eye registry contains no camera entries; raw LFS download may have failed")
 
     result = []
     skipped_auth = 0
