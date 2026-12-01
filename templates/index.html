@@ -320,14 +320,16 @@
         const creditUrl=safeHttpsUrl(attribution.url);
         $('cameraCredit').textContent=creditName;
         const previewUrl=safeHttpsUrl(camera.preview_url);
+        const safeViewHttpsUrl=safeHttpsUrl(view.url);
         const safeViewUrl=safeHttpUrl(view.url,'');
-        const previewAllowed=camera.is_free===true&&rights.preview_embed===true&&view.render==='image'&&Boolean(previewUrl)&&Boolean(creditName)&&Boolean(creditUrl);
+        const allowedImageUrl=previewUrl||safeViewHttpsUrl;
+        const previewAllowed=camera.is_free===true&&rights.preview_embed===true&&view.render==='image'&&Boolean(allowedImageUrl)&&Boolean(creditName)&&Boolean(creditUrl);
         if(previewAllowed&&creditName&&creditUrl){
           const image=document.createElement('img');
           image.alt=title;
           image.loading='lazy';
           image.referrerPolicy='no-referrer';
-          image.src=previewUrl;
+          image.src=allowedImageUrl;
           $('player').replaceChildren(image);
           image.addEventListener('load',()=>{$('cameraStatus').textContent='ПРЕВЬЮ ПОЛУЧЕНО';},{once:true});
           image.addEventListener('error',()=>{
