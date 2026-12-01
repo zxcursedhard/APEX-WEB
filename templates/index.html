@@ -81,6 +81,7 @@
   <aside class="catalog-panel" id="russiaCatalogPanel" aria-hidden="true">
     <h3>Российские камеры и каталоги</h3>
     <p>Встроенная карта APEX показывает публичные прямые видеопотоки и обновляемые снимки. Ниже — дополнительные каталоги, где можно открыть больше городских камер. Это внешние сайты: их полные наборы не копируются в APEX без открытого разрешённого API и прямых ссылок операторов.</p>
+    <a href="https://openeye.cam/" target="_blank" rel="noopener noreferrer"><div><b>OpenEye — глобальный каталог · 211 142 камер</b><small>Дополнительные точки подгружаются в видимой области карты; превью встраиваются только по разрешению источника</small></div><span>Открыть ↗</span></a>
     <a href="https://opencam.live/cameras/russia" target="_blank" rel="noopener noreferrer"><div><b>OpenCam — Россия · 978 камер</b><small>136 мест; 171 видеопоток, остальные — снимки</small></div><span>Открыть ↗</span></a>
     <a href="https://opencam.live/cameras/russia/moscow" target="_blank" rel="noopener noreferrer"><div><b>OpenCam — Москва · 28 камер</b><small>12 непрерывных видеопотоков; снимки отдельно</small></div><span>Открыть ↗</span></a>
     <a href="https://opencctv.org/cameras/russia" target="_blank" rel="noopener noreferrer"><div><b>OpenCCTV — Россия</b><small>Городские, дорожные и погодные камеры</small></div><span>Открыть ↗</span></a>
@@ -167,7 +168,7 @@
         map.addLayer(clusters);
         openEyeLayer=window.L.markerClusterGroup?L.markerClusterGroup({chunkedLoading:true,chunkInterval:100,chunkDelay:25,maxClusterRadius:48,disableClusteringAtZoom:13}):L.layerGroup();
         if(openEyeEnabled)map.addLayer(openEyeLayer);
-        map.on('moveend',scheduleOpenEyeUpdate);
+        map.on('moveend',()=>scheduleOpenEyeUpdate(700));
       }catch(error){console.error('Map initialization failed:',error);map=null;clusters=null}
     }
     initMap();
@@ -264,9 +265,10 @@
       }catch(error){
         if(error.name==='AbortError')return;
         if(requestId!==openEyeRequestId)return;
+        openEyeLastKey='';
         openEyeLayer.clearLayers();
         $('openEyeCount').textContent='—';
-        $('openEyeButton').textContent='OPEN EYE';
+        $('openEyeButton').textContent='OPEN EYE · RETRY';
         console.warn('OpenEye viewport unavailable:',error);
       }
     }
