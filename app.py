@@ -33,7 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v9.json")
+CAMERA_CACHE_SCHEMA = 10
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v10.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -598,15 +599,26 @@ def _direct_camera_seeds():
 
 def _read_disk_cache():
     global _cache_time
-    candidates = [CACHE_FILE, "/data/apex-web-camera-catalog-v8.json", "/tmp/apex-web-camera-catalog-v7.json"]
+    candidates = [
+        CACHE_FILE,
+        "/data/apex-web-camera-catalog-v9.json",
+        "/data/apex-web-camera-catalog-v8.json",
+        "/tmp/apex-web-camera-catalog-v7.json",
+    ]
     for path in candidates:
         try:
             with open(path, "r", encoding="utf-8") as file:
                 payload = json.load(file)
             items = payload.get("cameras") or []
             if items:
-                # Legacy caches are useful as stale fallback, but must be refreshed with the new importers.
-                _cache_time = float(payload.get("saved_at") or 0) if path == CACHE_FILE else 0
+                # Only a cache produced by this exact schema/importer release is fresh.
+                # Older caches are shown immediately but force a background re-import.
+                cache_version = int(payload.get("version") or 0)
+                _cache_time = (
+                    float(payload.get("saved_at") or 0)
+                    if path == CACHE_FILE and cache_version == CAMERA_CACHE_SCHEMA
+                    else 0
+                )
                 return items
         except (OSError, ValueError, TypeError):
             continue
@@ -618,7 +630,11 @@ def _write_disk_cache(items):
         os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
         temp = CACHE_FILE + ".tmp"
         with open(temp, "w", encoding="utf-8") as file:
-            json.dump({"cameras": items, "saved_at": int(_cache_time) if _cache_time else 0}, file, separators=(",", ":"))
+            json.dump({
+                "version": CAMERA_CACHE_SCHEMA,
+                "cameras": items,
+                "saved_at": int(_cache_time) if _cache_time else 0,
+            }, file, separators=(",", ":"))
         os.replace(temp, CACHE_FILE)
     except OSError as exc:
         log.warning("Could not persist camera cache: %s", exc)
