@@ -579,14 +579,15 @@ def _direct_camera_seeds():
 
 def _read_disk_cache():
     global _cache_time
-    candidates = [CACHE_FILE, "/tmp/apex-web-camera-catalog-v7.json"]
+    candidates = [CACHE_FILE, "/data/apex-web-camera-catalog-v8.json", "/tmp/apex-web-camera-catalog-v7.json"]
     for path in candidates:
         try:
             with open(path, "r", encoding="utf-8") as file:
                 payload = json.load(file)
             items = payload.get("cameras") or []
             if items:
-                _cache_time = float(payload.get("saved_at") or 0)
+                # Legacy caches are useful as stale fallback, but must be refreshed with the new importers.
+                _cache_time = float(payload.get("saved_at") or 0) if path == CACHE_FILE else 0
                 return items
         except (OSError, ValueError, TypeError):
             continue
@@ -696,11 +697,12 @@ def get_camera_catalog(force=False):
             }
             futures[pool.submit(_download_snapshot_catalog)] = ("snapshot", "Open Eagle Eye")
             futures[pool.submit(_download_russia_catalog)] = ("russia", "Argus Russia")
+            futures[pool.submit(_download_pocketworld_russia)] = ("pocketworld", "PocketWorld Russia")
             futures[pool.submit(_download_famelack_russia)] = ("famelack", "Famelack Russia")
             for future in concurrent.futures.as_completed(futures):
                 kind, label = futures[future]
                 try:
-                    if kind in ("snapshot", "russia", "famelack"):
+                    if kind in ("snapshot", "russia", "pocketworld", "famelack"):
                         batch = future.result()
                     else:
                         _, payload = future.result()
@@ -724,7 +726,7 @@ def get_camera_catalog(force=False):
             _cache_time = time.time()
         else:
             _cache_time = time.time() - CACHE_SECONDS + 300
-        _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + Famelack + direct public links"
+        _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + PocketWorld Russia + Famelack + direct public links"
         _cache_errors = errors
         _write_disk_cache(_camera_cache)
         log.info("Loaded %s public camera records (%s video, %s snapshots, %s source links)",
