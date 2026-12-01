@@ -254,7 +254,8 @@
           openEyeLayer.addLayer(marker);
         });
         items.forEach(point=>{
-          if(point.is_free===false)return;
+          // Show only free public records; paid items remain hidden from the overlay.
+          if(point.is_free!==true)return;
           const lat=Number(point.lat),lng=Number(point.lon??point.lng);
           if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return;
           const marker=L.marker([lat,lng],{icon:openEyeCameraIcon(),title:point.title||'Public camera'});
@@ -304,7 +305,7 @@
         const creditName=String(attribution.name||camera.publisher||camera.operator||'');
         const creditUrl=String(attribution.url||sourceUrl||'https://openeye.cam/');
         $('cameraCredit').textContent=creditName;
-        const previewAllowed=rights.preview_embed===true&&view.render==='image'&&Boolean(camera.preview_url||view.url);
+        const previewAllowed=camera.is_free===true&&rights.preview_embed===true&&view.render==='image'&&Boolean(camera.preview_url);
         if(previewAllowed&&creditName&&creditUrl){
           const image=document.createElement('img');
           image.alt=title;
