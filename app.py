@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 18
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v18.json")
+CAMERA_CACHE_SCHEMA = 19
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v19.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -798,9 +798,9 @@ def _read_disk_cache():
     global _cache_time
     candidates = [
         CACHE_FILE,
-        "/data/apex-web-camera-catalog-v9.json",
-        "/data/apex-web-camera-catalog-v8.json",
-        "/tmp/apex-web-camera-catalog-v7.json",
+        "/data/apex-web-camera-catalog-v18.json",
+        "/data/apex-web-camera-catalog-v17.json",
+        "/tmp/apex-web-camera-catalog-v16.json",
     ]
     for path in candidates:
         try:
