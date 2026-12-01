@@ -24,7 +24,7 @@ DATA_URL = (
     "https://raw.githubusercontent.com/william-ricchiuti/"
     "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
 )
-SNAPSHOT_REVISION = "5d8960079fa8c964576ec4e76f8dd3201226fe24"
+SNAPSHOT_REVISION = "a24b8591cae558da8807a8dbfa34623f0d6deda9"
 # Open Eagle Eye stores its 32k registry in Git LFS. raw.githubusercontent.com only
 # returns the tiny LFS pointer; GitHub's Contents API with this Accept header
 # resolves the actual object.
