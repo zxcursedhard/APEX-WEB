@@ -167,6 +167,14 @@ jobs:
           WORLD_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?bbox=-180%2C-85%2C180%2C85&overview=1&limit=5')"
           printf '%s' "$WORLD_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert len(d.get("cameras",[]))<=5, d; assert d.get("count",0)>=len(d.get("cameras",[])), d; print("APEX_GLOBAL_OVERVIEW_OK count=%s sample=%s sampled=%s" % (d["count"],len(d["cameras"]),d.get("sampled")))'
 
+          echo "Checking OpenEye public Russia viewport (non-blocking)..."
+          OPENEYE_RUSSIA="$(curl -fsS --max-time 10 'https://api.openeye.cam/v1/catalog/map?bbox=19%2C41%2C180%2C82&zoom=4&cluster=auto' || true)"
+          if [ -n "$OPENEYE_RUSSIA" ]; then
+            printf '%s' "$OPENEYE_RUSSIA" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("APEX_OPENEYE_RUSSIA total=%s free=%s mode=%s clusters=%s items=%s" % (d.get("total",0),d.get("free",0),d.get("mode","unknown"),len(d.get("clusters",[])),len(d.get("items",[]))))' || echo "APEX_OPENEYE_RUSSIA=response-unparseable"
+          else
+            echo "APEX_OPENEYE_RUSSIA=unavailable"
+          fi
+
           echo "Waiting up to 240 seconds for a fresh camera catalogue (the previous cache version is intentionally stale)..."
           for attempt in $(seq 1 80); do
             STATUS="$(curl -fsS --max-time 8 http://127.0.0.1:5088/api/catalog-status || true)"
