@@ -152,7 +152,7 @@
       }catch(error){console.error('Map initialization failed:',error);map=null;clusters=null}
     }
     initMap();
-    let cameras=[], toastTimer, currentHls=null, searchTimer=null, imageRefreshTimer=null, initialCameraBoundsApplied=false, geocodeTimer=null;
+    let cameras=[], catalogCities={}, toastTimer, currentHls=null, searchTimer=null, imageRefreshTimer=null, initialCameraBoundsApplied=false, geocodeTimer=null;
     function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
     function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
     function showPlayerError(message,camera){
@@ -246,7 +246,8 @@
     function fillCityFilter(){
       const country=$('countryFilter').value;
       const selected=$('cityFilter').value;
-      const cities=[...new Set(cameras.filter(c=>(!country||c.country===country)&&c.city&&c.city!=='Worldwide').map(c=>c.city))].sort((a,b)=>a.localeCompare(b,'ru'));
+      const sourceCities=country?(catalogCities[country]||[]):Object.values(catalogCities).flat();
+      const cities=[...new Set([...sourceCities,...cameras.filter(c=>(!country||c.country===country)&&c.city&&c.city!=='Worldwide').map(c=>c.city)])].filter(city=>city&&city!=='Worldwide').sort((a,b)=>a.localeCompare(b,'ru'));
       $('cityFilter').innerHTML='<option value="">Все города ('+cities.length+')</option>'+cities.map(city=>'<option value="'+escapeHtml(city)+'">'+escapeHtml(city)+'</option>').join('');
       if(cities.includes(selected))$('cityFilter').value=selected;
     }
@@ -257,6 +258,7 @@
       return names[code]||clean;
     }
     function fillFilters(data){
+      catalogCities=data.cities_by_country||{};
       $('countryFilter').innerHTML='<option value="">Все страны ('+(data.countries||[]).length+')</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(countryLabel(c))+'</option>').join('');
       $('categoryFilter').innerHTML='<option value="">Все категории</option>'+(data.categories||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
       $('countryCount').textContent=(data.countries||[]).length;
