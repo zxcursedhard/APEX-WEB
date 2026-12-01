@@ -46,6 +46,7 @@ _refresh_state_lock = threading.Lock()
 _refresh_running = False
 _refresh_last_attempt = 0.0
 _cache_loaded = False
+SOURCE_IMPORT_DETAILS = {}
 
 
 def _download_country(country):
@@ -866,6 +867,10 @@ def get_camera_catalog(force=False):
                 _camera_cache = loaded
                 completed_sources.add(label)
                 _cache_source = " + ".join(sorted(completed_sources)) + " (обновление)"
+                SOURCE_IMPORT_DETAILS[label] = {
+                    "imported_total": len(batch),
+                    "completed_at": int(time.time()),
+                }
             _cache_errors = list(errors)
             _write_disk_cache(_camera_cache)
 
@@ -960,6 +965,7 @@ def cameras():
 
     countries = sorted({item["country"] for item in items if item["country"]})
     categories = sorted({item["category"] for item in items if item["category"]})
+    ru_items = [item for item in items if item.get("country") == "RU"]
     cities_by_country = {}
     for item in items:
         code = item.get("country") or ""
@@ -980,6 +986,10 @@ def cameras():
         "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
         "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
         "source_links": sum(1 for item in items if item.get("stream_type") == "external"),
+        "russia_total": len(ru_items),
+        "russia_mapped": sum(1 for item in ru_items if item.get("lat") is not None and item.get("lng") is not None),
+        "russia_video": sum(1 for item in ru_items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
+        "russia_snapshots": sum(1 for item in ru_items if item.get("stream_type") == "image"),
         "source": source,
         "errors": errors,
         "license": "source-specific; see per-camera attribution",
@@ -992,11 +1002,16 @@ def catalog_status():
     items, source, errors, loading = catalog_snapshot()
     by_country = {}
     by_source = {}
+    by_city_ru = {}
     for item in items:
         country = item.get("country") or "unknown"
         provider = item.get("source") or "unknown"
         by_country[country] = by_country.get(country, 0) + 1
         by_source[provider] = by_source.get(provider, 0) + 1
+        if country == "RU":
+            city = item.get("city") or "Город не указан"
+            by_city_ru[city] = by_city_ru.get(city, 0) + 1
+    ru_items = [item for item in items if item.get("country") == "RU"]
     return jsonify({
         "ok": bool(items),
         "loading": loading,
@@ -1010,6 +1025,14 @@ def catalog_status():
         "source_links": sum(1 for item in items if item.get("stream_type") == "external"),
         "by_country": by_country,
         "by_source": by_source,
+        "russia_total": len(ru_items),
+        "russia_mapped": sum(1 for item in ru_items if item.get("lat") is not None and item.get("lng") is not None),
+        "russia_video": sum(1 for item in ru_items if item.get("stream_type") in ("hls", "mjpeg", "mp4", "youtube")),
+        "russia_snapshots": sum(1 for item in ru_items if item.get("stream_type") == "image"),
+        "russia_external": sum(1 for item in ru_items if item.get("stream_type") == "external"),
+        "russia_by_city": dict(sorted(by_city_ru.items(), key=lambda row: row[1], reverse=True)),
+        "source_import_details": SOURCE_IMPORT_DETAILS,
+        "cache_version": CAMERA_CACHE_SCHEMA,
         "cached_at": int(_cache_time) if _cache_time else None,
     })
 
