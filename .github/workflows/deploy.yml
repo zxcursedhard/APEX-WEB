@@ -154,12 +154,12 @@ jobs:
 
           echo "APEX_WEB_HEALTH=OK"
           echo "APEX_WEB_RELEASE=$DEPLOY_SHA"
-          echo "Waiting up to 45 seconds for camera catalog diagnostics..."
-          for attempt in $(seq 1 15); do
+          echo "Waiting up to 240 seconds for a fresh camera catalogue (the previous cache version is intentionally stale)..."
+          for attempt in $(seq 1 80); do
             STATUS="$(curl -fsS --max-time 8 http://127.0.0.1:5088/api/catalog-status || true)"
             if [ -n "$STATUS" ]; then
               echo "APEX_CAMERA_CATALOG_STATUS=$STATUS"
-              echo "$STATUS" | grep -q '"loading":false' && break
+              echo "$STATUS" | grep -q '"refresh_running":false' && break
             fi
             sleep 3
           done
