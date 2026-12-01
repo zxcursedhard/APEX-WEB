@@ -84,6 +84,7 @@
     <a href="https://www.geocam.ru/en/in/moscow/" target="_blank" rel="noopener noreferrer"><div><b>Geocam — Москва</b><small>Городские районы и страницы отдельных камер</small></div><span>Открыть ↗</span></a>
     <a href="https://cam-world.ru/geo/europe/russia" target="_blank" rel="noopener noreferrer"><div><b>Cam-World — Россия · около 1 100 камер</b><small>HLS, YouTube, VK и RuTube; список городов</small></div><span>Открыть ↗</span></a>
     <a href="https://webcamworld.ru/country/russia/" target="_blank" rel="noopener noreferrer"><div><b>WebcamWorld — Россия · 132 в эфире</b><small>Москва — 13; Санкт-Петербург — 34</small></div><span>Открыть ↗</span></a>
+    <a href="https://webcamworld.ru/city/ru/moscow/" target="_blank" rel="noopener noreferrer"><div><b>WebcamWorld — камеры Москвы · 13</b><small>Прямые трансляции города на отдельной странице</small></div><span>Открыть ↗</span></a>
     <a href="https://worldeye.app/cameras/countries/russia" target="_blank" rel="noopener noreferrer"><div><b>WorldEye — Россия · 162 камеры</b><small>46 областей; 61 видеопоток и 98 снимков по их индексу</small></div><span>Открыть ↗</span></a>
     <p class="hint">Числа относятся к самим каталогам, а не к прямым потокам, импортированным в APEX. Снимок не является видео. Реальное время зависит от частоты обновления, доступности и разрешений каждого оператора.</p>
   </aside>
@@ -385,6 +386,8 @@
           const finalExpected=finalStatus?(activeStream==='video'?Number(finalStatus.video)||0:activeStream==='image'?Number(finalStatus.snapshots)||0:activeStream==='external'?Number(finalStatus.source_links)||0:Number(finalStatus.total)||0):0;
           if(finalExpected>cameras.length)await appendUntil(finalExpected);
         }
+        const refreshedMeta=await getJson('/api/cameras?offset=0&limit=1&stream='+encodeURIComponent(activeStream),8000).catch(()=>null);
+        if(refreshedMeta&&refreshedMeta.cities_by_country)fillFilters(refreshedMeta);
         fillCityFilter();
         applyFilters();
         notify('Загружено: '+cameras.length.toLocaleString('ru-RU')+(activeStream==='video'?' видеопотоков':activeStream==='image'?' снимков':activeStream==='external'?' внешних карточек':' камер'));
