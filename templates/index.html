@@ -176,6 +176,18 @@
     let cameras=[], catalogCities={}, toastTimer, currentHls=null, searchTimer=null, imageRefreshTimer=null, initialCameraBoundsApplied=false, geocodeTimer=null;
     function notify(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
     function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+    function safeHttpUrl(value,fallback='https://openeye.cam/'){
+      try{
+        const parsed=new URL(String(value||''));
+        return ['https:','http:'].includes(parsed.protocol)?parsed.href:fallback;
+      }catch(e){return fallback}
+    }
+    function safeHttpsUrl(value){
+      try{
+        const parsed=new URL(String(value||''));
+        return parsed.protocol==='https:'?parsed.href:'';
+      }catch(e){return ''}
+    }
     function showPlayerError(message,camera){
       const player=$('player');
       player.innerHTML='<div class="player-empty"><strong>Поток сейчас недоступен</strong><span>'+escapeHtml(message)+'</span><a href="'+escapeHtml(camera.source_url)+'" target="_blank" rel="noopener noreferrer">Открыть оригинальный поток ↗</a></div>';
@@ -300,19 +312,21 @@
         const rights=camera.redistribution||{};
         const attribution=rights.attribution||{};
         const view=camera.view||{};
-        const sourceUrl=camera.source_url||camera.page_url||camera.publisher_url||camera.url||view.url||'https://openeye.cam/';
+        const sourceUrl=safeHttpUrl(camera.source_url||camera.page_url||camera.publisher_url||camera.url||view.url);
         $('sourceLink').href=sourceUrl;
         $('cameraCity').textContent=[camera.city,camera.region,camera.country].filter(Boolean).join(' · ')||'OpenEye · публичный источник';
         const creditName=String(attribution.name||camera.publisher||camera.operator||'');
-        const creditUrl=String(attribution.url||sourceUrl||'https://openeye.cam/');
+        const creditUrl=safeHttpsUrl(attribution.url);
         $('cameraCredit').textContent=creditName;
-        const previewAllowed=camera.is_free===true&&rights.preview_embed===true&&view.render==='image'&&Boolean(camera.preview_url);
+        const previewUrl=safeHttpsUrl(camera.preview_url);
+        const safeViewUrl=safeHttpUrl(view.url,'');
+        const previewAllowed=camera.is_free===true&&rights.preview_embed===true&&view.render==='image'&&Boolean(previewUrl)&&Boolean(creditName)&&Boolean(creditUrl);
         if(previewAllowed&&creditName&&creditUrl){
           const image=document.createElement('img');
           image.alt=title;
           image.loading='lazy';
           image.referrerPolicy='no-referrer';
-          image.src=camera.preview_url||view.url;
+          image.src=previewUrl;
           $('player').replaceChildren(image);
           image.addEventListener('load',()=>{$('cameraStatus').textContent='ПРЕВЬЮ ПОЛУЧЕНО';},{once:true});
           image.addEventListener('error',()=>{
@@ -332,11 +346,11 @@
             ? 'Кадр из каталога OpenEye · возраст кадра около '+Math.max(0,Math.round(age/60))+' мин. Это превью, а не гарантированное непрерывное видео.'
             : 'Разрешённое превью из каталога OpenEye. Это снимок, а не гарантированное непрерывное видео.';
           $('cameraStatus').textContent='ПУБЛИЧНОЕ ПРЕВЬЮ';
-        }else if(view.render==='link'&&view.url){
+        }else if(view.render==='link'&&safeViewUrl){
           const box=document.createElement('div');box.className='player-empty';
           const strong=document.createElement('strong');strong.textContent='Просмотр на стороне источника';
           const detail=document.createElement('span');detail.textContent='Для этой камеры API не разрешает встраивать кадр в APEX. Открой официальный просмотр.';
-          const link=document.createElement('a');link.href=view.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть камеру ↗';
+          const link=document.createElement('a');link.href=safeViewUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть камеру ↗';
           box.append(strong,detail,link);$('player').replaceChildren(box);
           $('cameraStatus').textContent='ВНЕШНИЙ ПРОСМОТР';
           $('cameraHint').textContent='Кадр не копируется и не встраивается: показ доступен только на странице оператора.';
@@ -344,7 +358,7 @@
             const creditLink=document.createElement('a');creditLink.href=creditUrl;creditLink.target='_blank';creditLink.rel='noopener noreferrer';creditLink.textContent=creditName;creditLink.style.cssText='color:#00e88b;text-decoration:none';
             $('cameraCredit').replaceChildren(document.createTextNode('Оператор / атрибуция: '),creditLink);
           }
-          $('sourceLink').href=view.url;
+          $('sourceLink').href=safeViewUrl;
         }else{
           const box=document.createElement('div');box.className='player-empty';
           const strong=document.createElement('strong');strong.textContent='Нет разрешённого встроенного превью';
