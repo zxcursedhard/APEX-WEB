@@ -17,6 +17,7 @@ log = logging.getLogger("apex-web")
 DATA_VERSION = "v4.0.0"
 DATA_COUNTRIES = ("US", "ID", "TH", "NO", "TW", "DE")
 RUSSIA_DATA_URL = "https://raw.githubusercontent.com/Phaviwylera/godseye/main/data/regions/RU.json"
+POCKETWORLD_RU_URL = "https://pocketworld.org/api/webcams/RU"
 DATA_URL = (
     "https://raw.githubusercontent.com/william-ricchiuti/"
     "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
@@ -27,7 +28,7 @@ SNAPSHOT_URL = (
     + SNAPSHOT_REVISION + "/cameras.json"
 )
 CACHE_SECONDS = 6 * 60 * 60
-CACHE_FILE = "/tmp/apex-web-camera-catalog-v6.json"
+CACHE_FILE = "/tmp/apex-web-camera-catalog-v7.json"
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -197,7 +198,7 @@ def _download_russia_catalog():
         result.append({
             "id": "ru-" + camera_id,
             "name": (item.get("name") or "Публичная камера").strip(),
-            "city": (item.get("place") or item.get("region") or "Россия").strip(),
+            "city": ({"moscow":"Москва","vladivostok":"Владивосток","novosibirsk":"Новосибирск","astrakhan":"Астрахань"}.get((item.get("place") or item.get("region") or "Россия").strip().lower(), (item.get("place") or item.get("region") or "Россия").strip())),
             "country": "RU",
             "lat": lat,
             "lng": lng,
@@ -213,6 +214,129 @@ def _download_russia_catalog():
             "status": "listed",
         })
     return result
+
+
+def _download_pocketworld_russia():
+    """Load PocketWorld's documented Russia webcam endpoint."""
+    req = urllib.request.Request(
+        POCKETWORLD_RU_URL,
+        headers={"User-Agent": "APEX-WEB/2.3 (public-camera-map)", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=28) as response:
+        raw = response.read(18 * 1024 * 1024 + 1)
+    if len(raw) > 18 * 1024 * 1024:
+        raise ValueError("PocketWorld Russia catalog is too large")
+    payload = json.loads(raw.decode("utf-8"))
+    entries = payload if isinstance(payload, list) else []
+    if isinstance(payload, dict):
+        for key in ("webcams", "cameras", "items", "results", "records"):
+            if isinstance(payload.get(key), list):
+                entries = payload[key]
+                break
+        if not entries and isinstance(payload.get("data"), list):
+            entries = payload["data"]
+        if not entries and isinstance(payload.get("data"), dict):
+            for key in ("webcams", "cameras", "items", "results"):
+                if isinstance(payload["data"].get(key), list):
+                    entries = payload["data"][key]
+                    break
+    if not entries:
+        raise ValueError("PocketWorld returned an empty or unrecognised camera schema")
+
+    result = []
+    city_names = {
+        "moscow": "Москва", "saint petersburg": "Санкт-Петербург",
+        "vladivostok": "Владивосток", "novosibirsk": "Новосибирск",
+        "astrakhan": "Астрахань", "krasnoyarsk": "Красноярск",
+        "sochi": "Сочи", "kazan": "Казань", "yekaterinburg": "Екатеринбург",
+        "ekaterinburg": "Екатеринбург", "nizhny novgorod": "Нижний Новгород",
+        "kaliningrad": "Калининград", "murmansk": "Мурманск",
+        "irkutsk": "Иркутск", "perm": "Пермь", "ufa": "Уфа", "omsk": "Омск",
+    }
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        if item.get("isLive") is False or item.get("isActive") is False or item.get("active") is False:
+            continue
+        status = str(item.get("status") or "").lower()
+        if status in ("offline", "disabled", "removed", "dead", "unavailable"):
+            continue
+        coords = item.get("coordinates") or item.get("position") or {}
+        lat = item.get("lat", item.get("latitude"))
+        lng = item.get("lng", item.get("lon", item.get("longitude")))
+        if isinstance(coords, dict):
+            lat = coords.get("lat", coords.get("latitude", lat))
+            lng = coords.get("lng", coords.get("lon", coords.get("longitude", lng)))
+        elif isinstance(coords, (list, tuple)) and len(coords) >= 2:
+            lng, lat = coords[0], coords[1]
+        try:
+            lat, lng = float(lat), float(lng)
+        except (TypeError, ValueError):
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            continue
+
+        sources = item.get("sources") if isinstance(item.get("sources"), dict) else {}
+        url = (item.get("stream_url") or item.get("streamUrl") or item.get("hls_url")
+               or item.get("hlsUrl") or item.get("video_url") or item.get("snapshot_url")
+               or item.get("snapshotUrl") or item.get("image_url") or item.get("url"))
+        if not url and isinstance(sources, dict):
+            streams = sources.get("streams") or []
+            if isinstance(streams, str):
+                url = streams
+            elif isinstance(streams, list) and streams:
+                url = streams[0]
+        if not isinstance(url, str) or not url.startswith("https://"):
+            continue
+
+        fmt = str(item.get("stream_type") or item.get("streamType") or item.get("format")
+                  or item.get("type") or "").lower()
+        low = url.lower()
+        if "image" in fmt or "snapshot" in fmt or any(x in low for x in (".jpg", ".jpeg", ".png", ".webp")):
+            stream_type = "image"
+        elif "mjpeg" in fmt or "multipart" in low:
+            stream_type = "mjpeg"
+        elif ".m3u8" in low or "hls" in fmt:
+            stream_type = "hls"
+        elif ".mp4" in low or fmt == "mp4":
+            stream_type = "mp4"
+        else:
+            continue
+
+        city = item.get("city") or item.get("place") or item.get("locality") or item.get("region") or "Россия"
+        if isinstance(city, dict):
+            city = city.get("name") or city.get("title") or "Россия"
+        city = str(city).strip()
+        city = city_names.get(city.lower(), city)
+        name = str(item.get("name") or item.get("title") or item.get("label") or "Публичная камера").strip()
+        page = item.get("page") or item.get("source_url") or item.get("website") or url
+        result.append({
+            "id": "pocketworld-ru-" + str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]),
+            "name": name, "city": city, "country": "RU", "lat": lat, "lng": lng,
+            "category": str(item.get("category") or item.get("scene") or "public"),
+            "stream_type": stream_type, "stream_url": url,
+            "source_url": page if isinstance(page, str) and page.startswith("https://") else url,
+            "attribution": str(item.get("operator") or item.get("provider") or item.get("source") or "PocketWorld; original operator retains rights"),
+            "source": "pocketworld", "resolution": item.get("resolution"),
+            "coordinates_quality": "provider",
+            "last_verified": item.get("updated_at") or item.get("last_checked"),
+            "status": "listed",
+        })
+    if not result:
+        raise ValueError("PocketWorld Russia catalog contained no supported direct streams or snapshots")
+    return result
+
+
+def _direct_camera_seeds():
+    """Known direct HLS addresses supplied for public camera listings."""
+    return [
+        {"id":"seed-vladivostok-square","name":"Владивосток — центральная площадь","city":"Владивосток","country":"RU","lat":43.1155,"lng":131.8855,"category":"city","stream_type":"hls","stream_url":"https://hls7.vladlink.ru/live/vlcam_42/playlist.m3u8","source_url":"https://hls7.vladlink.ru/live/vlcam_42/playlist.m3u8","attribution":"Vladlink; original operator retains rights","source":"vladlink","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
+        {"id":"seed-vladivostok-golden-bridge","name":"Владивосток — Золотой мост","city":"Владивосток","country":"RU","lat":43.1056,"lng":131.9004,"category":"city","stream_type":"hls","stream_url":"https://hls7.vladlink.ru/live/vlcam_117/playlist.m3u8","source_url":"https://hls7.vladlink.ru/live/vlcam_117/playlist.m3u8","attribution":"Vladlink; original operator retains rights","source":"vladlink","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
+        {"id":"seed-earthcam-times-square","name":"New York — Times Square (EarthCam)","city":"New York","country":"US","lat":40.7580,"lng":-73.9855,"category":"city","stream_type":"hls","stream_url":"https://videos3.earthcam.com/fecnetwork/hdtimes10.flv/chunklist_w860796899.m3u8","source_url":"https://www.earthcam.com/","attribution":"EarthCam; original operator retains rights","source":"earthcam","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
+        {"id":"seed-earthcam-abbey-road","name":"London — Abbey Road (EarthCam)","city":"London","country":"GB","lat":51.5320,"lng":-0.1777,"category":"city","stream_type":"hls","stream_url":"https://videos.earthcam.com/fecnetwork/AbbeyRoadHD1.flv/chunklist_w1165791991.m3u8","source_url":"https://www.earthcam.com/","attribution":"EarthCam; original operator retains rights","source":"earthcam","resolution":None,"coordinates_quality":"city-level","last_verified":None,"status":"listed"},
+    ]
+
+
 
 def _read_disk_cache():
     try:
@@ -285,7 +409,7 @@ def get_camera_catalog(force=False):
                 _cache_source = "disk-cache"
 
         try:
-            loaded = []
+            loaded = _direct_camera_seeds()
             errors = []
             with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
                 futures = {
@@ -294,10 +418,11 @@ def get_camera_catalog(force=False):
                 }
                 futures[pool.submit(_download_snapshot_catalog)] = ("snapshot", "Open Eagle Eye")
                 futures[pool.submit(_download_russia_catalog)] = ("russia", "Russia / Argus")
+                futures[pool.submit(_download_pocketworld_russia)] = ("pocketworld", "PocketWorld Russia")
                 for future in concurrent.futures.as_completed(futures):
                     kind, label = futures[future]
                     try:
-                        if kind in ("snapshot", "russia"):
+                        if kind in ("snapshot", "russia", "pocketworld"):
                             loaded.extend(future.result())
                             continue
                         _, payload = future.result()
@@ -319,7 +444,7 @@ def get_camera_catalog(force=False):
             if loaded:
                 _camera_cache = loaded
                 _cache_time = time.time()
-                _cache_source = "Live Environment Streams + Open Eagle Eye"
+                _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + PocketWorld + direct HLS"
                 _cache_errors = errors
                 _write_disk_cache(_camera_cache)
                 log.info("Loaded %s public cameras (%s video, %s snapshot)", len(_camera_cache),
