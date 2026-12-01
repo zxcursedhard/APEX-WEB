@@ -17,18 +17,22 @@ log = logging.getLogger("apex-web")
 DATA_VERSION = "v4.0.0"
 DATA_COUNTRIES = ("US", "ID", "TH", "NO", "TW", "DE")
 RUSSIA_DATA_URL = "https://raw.githubusercontent.com/Phaviwylera/godseye/main/data/regions/RU.json"
+POCKETWORLD_QUERY_URL = "https://pocketworld.org/api/webcam-directory/query"
 FAMELACK_RU_URL = "https://raw.githubusercontent.com/famelack/famelack-data/main/webcams/countries/ru.json"
 DATA_URL = (
     "https://raw.githubusercontent.com/william-ricchiuti/"
     "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
 )
 SNAPSHOT_REVISION = "5d8960079fa8c964576ec4e76f8dd3201226fe24"
-SNAPSHOT_URL = (
-    "https://raw.githubusercontent.com/stuchapin909/Open-Eagle-Eye/"
-    + SNAPSHOT_REVISION + "/cameras.json"
+# Open Eagle Eye stores its 32k registry in Git LFS. raw.githubusercontent.com only
+# returns the tiny LFS pointer; GitHub's Contents API with this Accept header
+# resolves the actual object.
+SNAPSHOT_API_URL = (
+    "https://api.github.com/repos/stuchapin909/Open-Eagle-Eye/contents/"
+    "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v8.json")
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v9.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -110,37 +114,55 @@ def _normalise_feature(feature):
 
 def _download_snapshot_catalog():
     req = urllib.request.Request(
-        SNAPSHOT_URL,
+        SNAPSHOT_API_URL,
         headers={
-            "User-Agent": "APEX-WEB/2.0 (public-camera-map)",
-            "Accept": "application/json",
+            "User-Agent": "APEX-WEB/2.5 (public-camera-map; Open-Eagle-Eye registry integration)",
+            "Accept": "application/vnd.github.raw+json",
+            "X-GitHub-Api-Version": "2022-11-28",
         },
     )
-    with urllib.request.urlopen(req, timeout=35) as response:
-        raw = response.read(22 * 1024 * 1024 + 1)
-    if len(raw) > 22 * 1024 * 1024:
-        raise ValueError("snapshot registry file too large")
+    with urllib.request.urlopen(req, timeout=75) as response:
+        raw = response.read(80 * 1024 * 1024 + 1)
+    if len(raw) > 80 * 1024 * 1024:
+        raise ValueError("Open Eagle Eye registry exceeds the 80 MiB safety limit")
+    if raw.startswith(b"version https://git-lfs.github.com/spec/v1"):
+        raise ValueError("GitHub returned an LFS pointer instead of the camera registry")
     payload = json.loads(raw.decode("utf-8"))
     entries = payload.get("cameras", []) if isinstance(payload, dict) else payload
     if not isinstance(entries, list):
-        raise ValueError("snapshot registry has an unexpected format")
+        raise ValueError("Open Eagle Eye registry has an unexpected format")
+
     result = []
+    skipped_auth = 0
     for item in entries:
-        if not isinstance(item, dict) or item.get("verified") is not True or item.get("auth") is True:
+        if not isinstance(item, dict):
+            continue
+        auth = item.get("auth") or {}
+        auth_required = (
+            auth is True
+            or (isinstance(auth, dict) and bool(auth.get("key_required")))
+            or bool(item.get("auth_required"))
+        )
+        if auth_required or item.get("verified") is False:
+            skipped_auth += 1
             continue
         coords = item.get("coordinates") or {}
+        if not isinstance(coords, dict):
+            continue
         try:
-            lat, lng = float(coords.get("lat")), float(coords.get("lng"))
+            lat = float(coords.get("lat", item.get("lat")))
+            lng = float(coords.get("lng", item.get("lng", item.get("lon"))))
         except (TypeError, ValueError):
             continue
         if not (-90 <= lat <= 90 and -180 <= lng <= 180):
             continue
-        url = item.get("url") or ""
+        url = item.get("url") or item.get("feed_url") or item.get("image_url") or ""
         if not isinstance(url, str) or not url.startswith("https://"):
             continue
-        name = (item.get("name") or "Public camera").strip()
-        city = (item.get("city") or item.get("location") or item.get("country") or "Worldwide").strip()
-        country = (item.get("country") or "").upper()
+
+        name = str(item.get("name") or "Public camera").strip()
+        city = str(item.get("city") or item.get("location") or item.get("country") or "Worldwide").strip()
+        country = str(item.get("country") or "").upper()
         camera_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:14])
         result.append({
             "id": "oee-" + camera_id,
@@ -153,15 +175,17 @@ def _download_snapshot_catalog():
             "stream_type": "image",
             "stream_url": url,
             "source_url": url,
-            "attribution": item.get("source") or "Open Eagle Eye public camera registry; original operator retains rights",
+            "attribution": item.get("source") or "Open Eagle Eye; original public-camera operator retains rights",
             "source": "open-eagle-eye",
-            "resolution": None,
+            "resolution": item.get("resolution"),
             "coordinates_quality": "registry",
             "last_verified": item.get("last_checked") or None,
             "status": "listed",
+            "refresh_seconds": 60,
         })
+    log.info("Open Eagle Eye registry: %s usable snapshots; %s auth-restricted/missing verification records skipped",
+             len(result), skipped_auth)
     return result
-
 
 
 def _download_russia_catalog():
