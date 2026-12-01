@@ -91,6 +91,8 @@
   </aside>
   <div class="bottom-info">
     <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> камер</span>
+    <span><b id="videoCount">—</b> видео</span>
+    <span><b id="snapshotCount">—</b> снимков</span>
     <span><b id="countryCount">—</b> стран</span>
     <span>Публичные источники · с атрибуцией</span>
   </div>
@@ -261,6 +263,8 @@
     }
     function fillFilters(data){
       catalogCities=data.cities_by_country||{};
+      $('videoCount').textContent=Number(data.video||0).toLocaleString('ru-RU');
+      $('snapshotCount').textContent=Number(data.snapshots||0).toLocaleString('ru-RU');
       $('countryFilter').innerHTML='<option value="">Все страны ('+(data.countries||[]).length+')</option>'+(data.countries||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(countryLabel(c))+'</option>').join('');
       $('categoryFilter').innerHTML='<option value="">Все категории</option>'+(data.categories||[]).map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c)+'</option>').join('');
       $('countryCount').textContent=(data.countries||[]).length;
@@ -372,6 +376,9 @@
           loops++;
           let status;
           try{status=await getJson('/api/catalog-status',8000)}catch(e){continue}
+          $('videoCount').textContent=Number(status.video||0).toLocaleString('ru-RU');
+          $('snapshotCount').textContent=Number(status.snapshots||0).toLocaleString('ru-RU');
+          $('countryCount').textContent=String(Object.keys(catalogCities).length||$('countryFilter').options.length-1);
           const expected=activeStream==='video'?Number(status.video)||0:activeStream==='image'?Number(status.snapshots)||0:activeStream==='external'?Number(status.source_links)||0:Number(status.total)||0;
           if(expected>cameras.length){
             await appendUntil(expected);
