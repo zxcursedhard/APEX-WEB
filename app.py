@@ -328,7 +328,7 @@ def _download_pocketworld_russia():
         city = city_names.get(city.lower(), city)
         name = str(item.get("name") or item.get("title") or item.get("label") or "Публичная камера").strip()
         page = item.get("page") or item.get("source_url") or item.get("website") or url
-        result.append({
+        camera = {
             "id": "pocketworld-ru-" + str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]),
             "name": name, "city": city, "country": "RU", "lat": lat, "lng": lng,
             "category": str(item.get("category") or item.get("scene") or "public"),
