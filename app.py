@@ -18,6 +18,7 @@ DATA_VERSION = "v4.0.0"
 DATA_COUNTRIES = ("US", "ID", "TH", "NO", "TW", "DE")
 RUSSIA_DATA_URL = "https://raw.githubusercontent.com/Phaviwylera/godseye/main/data/regions/RU.json"
 POCKETWORLD_RU_URL = "https://pocketworld.org/api/webcams/RU"
+FAMELACK_RU_URL = "https://raw.githubusercontent.com/famelack/famelack-data/main/webcams/countries/ru.json"
 DATA_URL = (
     "https://raw.githubusercontent.com/william-ricchiuti/"
     "Live-Environment-Streams/" + DATA_VERSION + "/data/{country}.json"
@@ -347,6 +348,79 @@ def _download_pocketworld_russia():
     return result
 
 
+
+def _download_famelack_russia():
+    """Import geolocatable Russia YouTube webcams from Famelack's MIT dataset."""
+    req = urllib.request.Request(
+        FAMELACK_RU_URL,
+        headers={"User-Agent": "APEX-WEB/2.3 (public-camera-map)", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=22) as response:
+        raw = response.read(3 * 1024 * 1024 + 1)
+    if len(raw) > 3 * 1024 * 1024:
+        raise ValueError("Famelack Russia webcam dataset is too large")
+    entries = json.loads(raw.decode("utf-8"))
+    if not isinstance(entries, list):
+        raise ValueError("Famelack Russia webcam dataset has an unexpected format")
+
+    # Famelack's public webcam records contain YouTube embeds but no coordinates.
+    # Only recognizable landmarks/cities are placed, and positions are explicitly approximate.
+    locations = [
+        ("cruiser aurora", "Санкт-Петербург", 59.9553, 30.3378, "landmark"),
+        ("dzerzhinsky city district", "Дзержинский", 55.63, 37.85, "city"),
+        ("fontanka square", "Санкт-Петербург", 59.9275, 30.3474, "city"),
+        ("gakkelevskaya street", "Санкт-Петербург", 60.0054, 30.2565, "city"),
+        ("griboedov canal", "Санкт-Петербург", 59.9310, 30.3180, "landmark"),
+        ("hotel indigo", "Санкт-Петербург", 59.9395, 30.3095, "landmark"),
+        ("lensk", "Ленск", 60.7250, 114.9270, "city"),
+        ("metro gostiny dvor", "Санкт-Петербург", 59.9346, 30.3318, "landmark"),
+        ("nevskiy avenue", "Санкт-Петербург", 59.9346, 30.3318, "landmark"),
+        ("palace bridge", "Санкт-Петербург", 59.9404, 30.3084, "landmark"),
+        ("palace embankment", "Санкт-Петербург", 59.9443, 30.3188, "landmark"),
+        ("prospekt prosveshcheniya", "Санкт-Петербург", 60.0515, 30.3335, "city"),
+        ("saint petersburg", "Санкт-Петербург", 59.9343, 30.3351, "city"),
+        ("st. isaac", "Санкт-Петербург", 59.9335, 30.3061, "landmark"),
+        ("st. petersburg", "Санкт-Петербург", 59.9343, 30.3351, "city"),
+        ("solikamsk", "Соликамск", 59.6480, 56.7710, "city"),
+    ]
+    result = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "Публичная камера").strip()
+        low_name = name.casefold()
+        location = next((entry for entry in locations if entry[0] in low_name), None)
+        if not location:
+            continue
+        sources = item.get("sources") if isinstance(item.get("sources"), dict) else {}
+        youtube = sources.get("youtube") or []
+        if isinstance(youtube, str):
+            youtube = [youtube]
+        if not isinstance(youtube, list) or not youtube:
+            continue
+        url = youtube[0]
+        if not isinstance(url, str) or not url.startswith("https://"):
+            continue
+        video_id = url.split("/embed/", 1)[1].split("?", 1)[0].split("&", 1)[0] if "/embed/" in url else ""
+        if not video_id:
+            continue
+        _, city, lat, lng, quality = location
+        result.append({
+            "id": "famelack-ru-" + str(item.get("nanoid") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:14]),
+            "name": name, "city": city, "country": "RU", "lat": lat, "lng": lng,
+            "category": "city", "stream_type": "youtube", "youtube_id": video_id,
+            "stream_url": url, "source_url": url,
+            "attribution": "Famelack dataset (MIT); YouTube publisher retains video rights",
+            "source": "famelack", "resolution": None,
+            "coordinates_quality": quality + "-level approximate",
+            "last_verified": None, "status": "listed",
+        })
+    if not result:
+        raise ValueError("Famelack Russia dataset had no geolocatable supported webcam entries")
+    return result
+
+
+
 def _direct_camera_seeds():
     """Known direct HLS addresses supplied for public camera listings."""
     return [
@@ -439,10 +513,11 @@ def get_camera_catalog(force=False):
                 futures[pool.submit(_download_snapshot_catalog)] = ("snapshot", "Open Eagle Eye")
                 futures[pool.submit(_download_russia_catalog)] = ("russia", "Russia / Argus")
                 futures[pool.submit(_download_pocketworld_russia)] = ("pocketworld", "PocketWorld Russia")
+                futures[pool.submit(_download_famelack_russia)] = ("famelack", "Famelack Russia")
                 for future in concurrent.futures.as_completed(futures):
                     kind, label = futures[future]
                     try:
-                        if kind in ("snapshot", "russia", "pocketworld"):
+                        if kind in ("snapshot", "russia", "pocketworld", "famelack"):
                             loaded.extend(future.result())
                             continue
                         _, payload = future.result()
@@ -464,7 +539,7 @@ def get_camera_catalog(force=False):
             if loaded:
                 _camera_cache = loaded
                 _cache_time = time.time()
-                _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + PocketWorld + direct HLS"
+                _cache_source = "Live Environment Streams + Open Eagle Eye + Argus + PocketWorld + Famelack + direct HLS"
                 _cache_errors = errors
                 _write_disk_cache(_camera_cache)
                 log.info("Loaded %s public cameras (%s video, %s snapshot)", len(_camera_cache),
