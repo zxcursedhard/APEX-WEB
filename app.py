@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 16
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v16.json")
+CAMERA_CACHE_SCHEMA = 17
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v17.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -837,9 +837,62 @@ def _write_disk_cache(items):
         log.warning("Could not persist camera cache: %s", exc)
 
 
+def _normalise_camera_location(item):
+    """Apply country/city corrections to records from every provider and old cache."""
+    country = str(item.get("country") or "").strip().upper()
+    city = str(item.get("city") or "").strip()
+    key = city.casefold()
+
+    if country == "RU":
+        city_names = {
+            "moscow": "Москва", "saint petersburg": "Санкт-Петербург",
+            "st. petersburg": "Санкт-Петербург", "st petersburg": "Санкт-Петербург",
+            "sankt-peterburg": "Санкт-Петербург", "bratsk": "Братск",
+            "petropavlovsk-kamchatskiy": "Петропавловск-Камчатский",
+            "petropavlovsk-kamchatsky": "Петропавловск-Камчатский",
+            "aomori": "Aomori", "hakodate": "Hakodate", "hakodate city": "Hakodate",
+            "niseko": "Niseko", "oshidomari": "Oshidomari", "rishiri": "Rishiri",
+            "yoichi": "Yoichi", "shari": "Shari", "函館市": "Hakodate", "斜里町": "Shari",
+            "tatarstan": "Татарстан", "sukhum": "Сухум",
+            "shikuka": "Поронайск", "poronaysk": "Поронайск",
+            "krasnaya polyana": "Красная Поляна",
+            "petropavlovsk kamchatsky": "Петропавловск-Камчатский",
+            "nizhny novgorod": "Нижний Новгород",
+            "nizhny tagil": "Нижний Тагил",
+            "novosibirsk": "Новосибирск", "vladivostok": "Владивосток",
+            "astrakhan": "Астрахань", "yekaterinburg": "Екатеринбург",
+            "ekaterinburg": "Екатеринбург", "sochi": "Сочи", "kazan": "Казань",
+            "krasnoyarsk": "Красноярск", "volgograd": "Волгоград",
+            "chelyabinsk": "Челябинск", "perm": "Пермь", "ufa": "Уфа",
+            "irkutsk": "Иркутск", "murmansk": "Мурманск",
+            "kaliningrad": "Калининград", "yakutsk": "Якутск",
+            "magadan": "Магадан", "khabarovsk": "Хабаровск",
+            "tomsk": "Томск", "barnaul": "Барнаул", "krasnodar": "Краснодар",
+            "yaroslavl": "Ярославль", "pskov": "Псков", "kaluga": "Калуга",
+            "adler": "Адлер", "khosta": "Хоста", "lazarevskoye": "Лазаревское",
+            "lensk": "Ленск", "biysk": "Бийск", "akhtubinsk": "Ахтубинск",
+            "novy urengoy": "Новый Уренгой", "nizhnevartovsk": "Нижневартовск",
+            "mezhdurechensk": "Междуреченск", "myski": "Мыски",
+        }
+        japan_places = {
+            "aomori", "hakodate", "hakodate city", "niseko", "oshidomari",
+            "rishiri", "yoichi", "shari", "函館市", "斜里町",
+        }
+        if key in japan_places:
+            item["country"] = "JP"
+            item["city"] = city_names.get(key, city)
+            return item
+        if key in ("россия", "russia", "ru", "unknown", "unknown city", "город не указан"):
+            item["city"] = ""
+        elif key in city_names:
+            item["city"] = city_names[key]
+    return item
+
+
 def _dedupe_cameras(items):
     by_url = {}
     for item in items:
+        _normalise_camera_location(item)
         url = item.get("stream_url") or item.get("source_url") or item.get("id")
         if not url:
             continue
