@@ -1048,12 +1048,15 @@ def cameras():
     items, source, errors, loading = catalog_snapshot()
     query = (request.args.get("q") or "").strip().casefold()
     country = (request.args.get("country") or "").strip().upper()
+    city = (request.args.get("city") or "").strip().casefold()
     category = (request.args.get("category") or "").strip().casefold()
     stream = (request.args.get("stream") or "all").strip().casefold()
 
     filtered = items
     if country:
         filtered = [item for item in filtered if item["country"] == country]
+    if city:
+        filtered = [item for item in filtered if (item.get("city") or "").casefold() == city]
     if category:
         filtered = [item for item in filtered if item["category"].casefold() == category]
     if stream == "video":
