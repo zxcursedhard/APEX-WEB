@@ -301,12 +301,13 @@ def _pocketworld_url(value):
 
 
 def _download_pocketworld_russia():
-    """Read PocketWorld's documented, paginated public webcam directory API."""
-    limit = 96  # API documents a maximum page size of 96 records.
+    """Import the complete public PocketWorld Russia catalogue, preserving non-video entries."""
+    limit = 96  # PocketWorld documents 96 as the maximum page size.
     offset = 0
     records = []
     reported_total = None
     max_pages = 100
+    page_count = 0
 
     for page_number in range(max_pages):
         body = json.dumps({"country": "RU", "limit": limit, "offset": offset}).encode("utf-8")
@@ -315,7 +316,7 @@ def _download_pocketworld_russia():
             data=body,
             method="POST",
             headers={
-                "User-Agent": "APEX-WEB/2.5 (public-camera-map; PocketWorld webcam directory)",
+                "User-Agent": "APEX-WEB/2.6 (public-camera-map; PocketWorld webcam directory)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
@@ -331,71 +332,191 @@ def _download_pocketworld_russia():
                 raise ValueError("PocketWorld query returned no records or an unknown response schema")
             break
         records.extend(entries)
+        page_count += 1
         if isinstance(payload, dict):
-            total_value = payload.get("total") or payload.get("filtered") or payload.get("count")
-            if total_value is None and isinstance(payload.get("meta"), dict):
-                total_value = payload["meta"].get("total")
+            total_value = (
+                payload.get("total") or payload.get("filtered") or payload.get("count")
+                or payload.get("total_count") or payload.get("totalCount")
+            )
+            for meta_key in ("meta", "pagination", "page"):
+                meta = payload.get(meta_key)
+                if total_value is None and isinstance(meta, dict):
+                    total_value = (
+                        meta.get("total") or meta.get("total_count")
+                        or meta.get("totalCount") or meta.get("filtered")
+                    )
             try:
                 if total_value is not None:
                     reported_total = int(total_value)
             except (TypeError, ValueError):
                 pass
         offset += len(entries)
-        if len(entries) < limit or (reported_total is not None and offset >= reported_total):
+        if reported_total is not None and offset >= reported_total:
+            break
+        if len(entries) < limit:
             break
         # The public API asks consumers to cache and keep request rates reasonable.
         time.sleep(0.35)
 
-    result = []
     city_names = {
         "moscow": "Москва", "sochi": "Сочи", "astrakhan": "Астрахань",
         "vladivostok": "Владивосток", "krasnoyarsk": "Красноярск",
         "saint petersburg": "Санкт-Петербург", "st. petersburg": "Санкт-Петербург",
-        "novosibirsk": "Новосибирск", "volgograd": "Волгоград",
-        "nizhny novgorod": "Нижний Новгород", "yekaterinburg": "Екатеринбург",
-        "ekaterinburg": "Екатеринбург", "kazan": "Казань", "omsk": "Омск",
-        "chelyabinsk": "Челябинск", "perm": "Пермь", "ufa": "Уфа",
-        "irkutsk": "Иркутск", "murmansk": "Мурманск", "kaliningrad": "Калининград",
-        "mezhdurechensk": "Междуреченск", "myski": "Мыски", "yakutsk": "Якутск",
-        "magadan": "Магадан", "khabarovsk": "Хабаровск", "tomsk": "Томск",
-        "barnaul": "Барнаул", "krasnodar": "Краснодар", "nizhnevartovsk": "Нижневартовск",
+        "st petersburg": "Санкт-Петербург", "novosibirsk": "Новосибирск",
+        "volgograd": "Волгоград", "nizhny novgorod": "Нижний Новгород",
+        "yekaterinburg": "Екатеринбург", "ekaterinburg": "Екатеринбург",
+        "kazan": "Казань", "omsk": "Омск", "chelyabinsk": "Челябинск",
+        "perm": "Пермь", "ufa": "Уфа", "irkutsk": "Иркутск",
+        "murmansk": "Мурманск", "kaliningrad": "Калининград",
+        "mezhdurechensk": "Междуреченск", "myski": "Мыски",
+        "yakutsk": "Якутск", "magadan": "Магадан", "khabarovsk": "Хабаровск",
+        "tomsk": "Томск", "barnaul": "Барнаул", "krasnodar": "Краснодар",
+        "nizhnevartovsk": "Нижневартовск", "pyatigorsk": "Пятигорск",
+        "georgiyevsk": "Георгиевск", "georgievsk": "Георгиевск",
+        "kopeysk": "Копейск", "kushva": "Кушва", "noyabrsk": "Ноябрьск",
+        "novy urengoy": "Новый Уренгой", "bratsk": "Братск",
+        "chusovoy": "Чусовой", "verkhnyaya salda": "Верхняя Салда",
+        "kirzhach": "Киржач", "kamызяк": "Камызяк", "kamyzyak": "Камызяк",
+        "volzhsky": "Волжский", "dubna": "Дубна", "ramenskoye": "Раменское",
+        "sevastopol": "Севастополь", "belgorod": "Белгород",
+        "voronezh": "Воронеж", "kostroma": "Кострома", "shuya": "Шуя",
+        "grozny": "Грозный", "makhachkala": "Махачкала",
+        "saratov": "Саратов", "samara": "Самара", "tyumen": "Тюмень",
+        "surgut": "Сургут", "novokuznetsk": "Новокузнецк",
+        "yuzhno-sakhalinsk": "Южно-Сахалинск", "arkhangelsk": "Архангельск",
+        "severodvinsk": "Северодвинск", "pskov": "Псков",
+        "nizhny tagil": "Нижний Тагил", "orenburg": "Оренбург",
+        "lipetsk": "Липецк", "ryazan": "Рязань", "penza": "Пенза",
+        "ivanovo": "Иваново", "vologda": "Вологда", "tula": "Тула",
+        "yaroslavl": "Ярославль", "bryansk": "Брянск", "orel": "Орёл",
+        "tambov": "Тамбов", "smolensk": "Смоленск", "kaluga": "Калуга",
+        "tver": "Тверь", "kursk": "Курск", "kirov": "Киров",
+        "izhevsk": "Ижевск", "cheboksary": "Чебоксары",
+        "saransk": "Саранск", "ulyanovsk": "Ульяновск",
+        "naberezhnye chelny": "Набережные Челны", "sterlitamak": "Стерлитамак",
+        "novorossiysk": "Новороссийск", "gelendzhik": "Геленджик",
+        "tuapse": "Туапсе", "sochi-adler": "Адлер",
+        "neryungri": "Нерюнгри", "severomorsk": "Североморск",
+        "petropavlovsk-kamchatsky": "Петропавловск-Камчатский",
+        "ulan-ude": "Улан-Удэ", "kirovsk": "Кировск",
+    }
+    # City-centre fallback is only used when the public directory supplies a
+    # city but omits a camera coordinate. Such pins are explicitly marked
+    # approximate and are never presented as exact camera positions.
+    city_centres = {
+        "Москва": (55.7558, 37.6173), "Санкт-Петербург": (59.9343, 30.3351),
+        "Сочи": (43.5855, 39.7231), "Астрахань": (46.3476, 48.0302),
+        "Владивосток": (43.1155, 131.8855), "Красноярск": (56.0153, 92.8932),
+        "Междуреченск": (53.6866, 88.0703), "Мыски": (53.7126, 87.8057),
+        "Новосибирск": (55.0084, 82.9357), "Волгоград": (48.7080, 44.5133),
+        "Нижний Новгород": (56.2965, 43.9361), "Екатеринбург": (56.8389, 60.6057),
+        "Казань": (55.7961, 49.1064), "Омск": (54.9885, 73.3242),
+        "Челябинск": (55.1644, 61.4368), "Пермь": (58.0105, 56.2502),
+        "Уфа": (54.7388, 55.9721), "Иркутск": (52.2864, 104.2807),
+        "Мурманск": (68.9585, 33.0827), "Калининград": (54.7104, 20.4522),
+        "Якутск": (62.0355, 129.6755), "Магадан": (59.5682, 150.8085),
+        "Хабаровск": (48.4802, 135.0719), "Томск": (56.5010, 84.9925),
+        "Барнаул": (53.3548, 83.7698), "Краснодар": (45.0355, 38.9753),
+        "Нижневартовск": (60.9397, 76.5696), "Пятигорск": (44.0486, 43.0594),
+        "Георгиевск": (44.1498, 43.4739), "Копейск": (55.1168, 61.6170),
+        "Кушва": (58.2826, 59.7647), "Ноябрьск": (63.2018, 75.4511),
+        "Новый Уренгой": (66.0839, 76.6800), "Братск": (56.1514, 101.6330),
+        "Чусовой": (58.2975, 57.8131), "Верхняя Салда": (58.0466, 60.5563),
+        "Киржач": (56.1486, 38.8634), "Камызяк": (46.1106, 48.0733),
+        "Волжский": (48.7978, 44.7462), "Дубна": (56.7417, 37.1750),
+        "Раменское": (55.5673, 38.2250), "Севастополь": (44.6167, 33.5254),
+        "Белгород": (50.5957, 36.5872), "Воронеж": (51.6608, 39.2003),
+        "Кострома": (57.7679, 40.9269), "Шуя": (56.8560, 41.3802),
+        "Грозный": (43.3178, 45.6982), "Махачкала": (42.9849, 47.5047),
+        "Саратов": (51.5336, 46.0343), "Самара": (53.1959, 50.1002),
+        "Тюмень": (57.1522, 65.5272), "Сургут": (61.2540, 73.3962),
+        "Новокузнецк": (53.7576, 87.1361), "Южно-Сахалинск": (46.9591, 142.7380),
+        "Архангельск": (64.5393, 40.5187), "Северодвинск": (64.5625, 39.8182),
+        "Псков": (57.8194, 28.3324), "Нижний Тагил": (57.9101, 59.9813),
+        "Оренбург": (51.7682, 55.0969), "Липецк": (52.6088, 39.5992),
+        "Рязань": (54.6251, 39.7359), "Пенза": (53.1959, 45.0183),
+        "Иваново": (56.9972, 40.9714), "Вологда": (59.2205, 39.8915),
+        "Тула": (54.1930, 37.6178), "Ярославль": (57.6261, 39.8845),
+        "Брянск": (53.2434, 34.3642), "Орёл": (52.9704, 36.0636),
+        "Тамбов": (52.7212, 41.4523), "Смоленск": (54.7818, 32.0401),
+        "Калуга": (54.5138, 36.2612), "Тверь": (56.8587, 35.9176),
+        "Курск": (51.7304, 36.1926), "Киров": (58.6036, 49.6680),
+        "Ижевск": (56.8527, 53.2115), "Чебоксары": (56.1439, 47.2489),
+        "Саранск": (54.1874, 45.1839), "Ульяновск": (54.3142, 48.4031),
+        "Набережные Челны": (55.7436, 52.3958), "Стерлитамак": (53.6303, 55.9306),
+        "Новороссийск": (44.7239, 37.7689), "Геленджик": (44.5611, 38.0769),
+        "Туапсе": (44.0956, 39.0739), "Нерюнгри": (56.6600, 124.7200),
+        "Североморск": (69.0690, 33.4162), "Петропавловск-Камчатский": (53.0370, 158.6559),
+        "Улан-Удэ": (51.8335, 107.5841), "Кировск": (67.6148, 33.6727),
     }
 
     def text_value(value, fallback=""):
         if isinstance(value, dict):
-            return str(value.get("name") or value.get("title") or value.get("label") or fallback).strip()
+            return str(value.get("name") or value.get("title") or value.get("label") or value.get("city") or fallback).strip()
         if value is None:
             return fallback
         return str(value).strip()
 
+    result = []
+    skipped = {"invalid": 0, "private": 0, "missing_url": 0, "unsupported": 0, "unlocated": 0}
+    formats = {}
     for item in records:
         if not isinstance(item, dict):
+            skipped["invalid"] += 1
             continue
         if item.get("isPublic") is False or item.get("is_public") is False:
+            skipped["private"] += 1
             continue
         if item.get("requires_auth") or item.get("auth_required") or item.get("isPrivate") is True:
-            continue
-        status = str(item.get("status") or item.get("state") or "").casefold()
-        if status in ("offline", "dead", "removed", "disabled", "private", "unavailable"):
+            skipped["private"] += 1
             continue
 
-        coordinates = item.get("coordinates") or item.get("position") or {}
-        lat = item.get("lat", item.get("latitude"))
-        lng = item.get("lng", item.get("lon", item.get("longitude")))
+        coordinates = (
+            item.get("coordinates") or item.get("position") or item.get("geo")
+            or item.get("location_coordinates") or {}
+        )
+        location_obj = item.get("location") if isinstance(item.get("location"), dict) else {}
+        lat = item.get("lat", item.get("latitude", item.get("y")))
+        lng = item.get("lng", item.get("lon", item.get("longitude", item.get("x"))))
         if isinstance(coordinates, dict):
-            lat = coordinates.get("lat", coordinates.get("latitude", lat))
-            lng = coordinates.get("lng", coordinates.get("lon", coordinates.get("longitude", lng)))
+            lat = coordinates.get("lat", coordinates.get("latitude", coordinates.get("y", lat)))
+            lng = coordinates.get("lng", coordinates.get("lon", coordinates.get("longitude", coordinates.get("x", lng))))
         elif isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
             lng, lat = coordinates[0], coordinates[1]
+        if lat is None:
+            lat = location_obj.get("lat", location_obj.get("latitude"))
+        if lng is None:
+            lng = location_obj.get("lng", location_obj.get("lon", location_obj.get("longitude")))
+
+        city_raw = (
+            item.get("city") or item.get("place") or item.get("locality")
+            or item.get("settlement") or item.get("town") or item.get("city_name")
+            or location_obj.get("city") or location_obj.get("name")
+            or item.get("region") or item.get("district") or "Россия"
+        )
+        city = text_value(city_raw, "Россия")
+        city = city_names.get(city.casefold(), city)
+        coordinates_quality = "provider"
+
         try:
             lat, lng = float(lat), float(lng)
         except (TypeError, ValueError):
-            continue
-        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
-            continue
+            centre = city_centres.get(city)
+            if centre:
+                lat, lng = centre
+                coordinates_quality = "city-centre approximate"
+            else:
+                lat, lng = None, None
+                coordinates_quality = "not supplied by source"
+                skipped["unlocated"] += 1
+        if lat is not None and lng is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            lat, lng = None, None
+            coordinates_quality = "not supplied by source"
+            skipped["unlocated"] += 1
 
         sources = item.get("sources") if isinstance(item.get("sources"), dict) else {}
         media = item.get("media") if isinstance(item.get("media"), dict) else {}
+        urls = item.get("urls") if isinstance(item.get("urls"), dict) else {}
         url = ""
         for key in (
             "stream_url", "streamUrl", "hls_url", "hlsUrl", "video_url", "videoUrl",
@@ -407,25 +528,32 @@ def _download_pocketworld_russia():
             if url:
                 break
         if not url:
-            for key in ("stream", "hls", "m3u8", "video", "snapshot", "image", "youtube", "embed", "player", "iframe", "page", "website"):
-                url = _pocketworld_url(sources.get(key)) or _pocketworld_url(media.get(key))
+            for source_map in (sources, media, urls):
+                for key in ("stream", "hls", "m3u8", "video", "snapshot", "image", "youtube", "embed", "player", "iframe", "page", "website"):
+                    url = _pocketworld_url(source_map.get(key))
+                    if url:
+                        break
                 if url:
                     break
 
         source_page = ""
-        for key in ("source_url", "sourceUrl", "page_url", "page", "website", "watch_url", "camera_url", "operator_url"):
+        for key in ("source_url", "sourceUrl", "page_url", "page", "website", "watch_url", "camera_url", "operator_url", "embed_url"):
             source_page = _pocketworld_url(item.get(key))
             if source_page:
                 break
         if not url:
             url = source_page
-        if not isinstance(url, str) or not url.startswith("https://"):
+        if not url:
+            skipped["missing_url"] += 1
+            continue
+        if not url.startswith(("https://", "http://")):
+            skipped["missing_url"] += 1
             continue
 
         fmt = str(
             item.get("stream_type") or item.get("streamType") or item.get("feed_type")
             or item.get("feedType") or item.get("format") or item.get("media_type")
-            or item.get("kind") or ""
+            or item.get("kind") or item.get("type") or item.get("player_type") or ""
         ).casefold()
         low = url.casefold()
         youtube_id = item.get("youtube_id") or item.get("youtubeId")
@@ -438,9 +566,11 @@ def _download_pocketworld_russia():
                     if marker in low:
                         youtube_id = url.split(marker, 1)[1].split("&", 1)[0].split("?", 1)[0].split("/", 1)[0]
                         break
-            if not youtube_id:
-                continue
-            stream_type = "youtube"
+            if youtube_id:
+                stream_type = "youtube"
+            else:
+                stream_type = "external"
+                source_page = source_page or url
         elif "mjpeg" in fmt or "multipart" in low:
             stream_type = "mjpeg"
         elif ".m3u8" in low or "hls" in fmt or "m3u8" in fmt:
@@ -450,29 +580,32 @@ def _download_pocketworld_russia():
         elif any(token in fmt for token in ("image", "snapshot", "jpeg", "jpg", "png", "still")) or any(
             token in low for token in (".jpg", ".jpeg", ".png", ".webp")
         ):
-            stream_type = "image"
-        elif any(token in fmt for token in ("iframe", "player", "operator", "embed", "external", "page")):
+            stream_type = "image" if url.startswith("https://") else "external"
+        elif any(token in fmt for token in ("iframe", "player", "operator", "embed", "external", "page", "link")):
             stream_type = "external"
-            if not source_page:
-                source_page = url
+            source_page = source_page or url
         elif source_page and url == source_page:
             stream_type = "external"
         else:
-            continue
+            # Unknown formats are retained as source links rather than dropped.
+            stream_type = "external"
+            source_page = source_page or url
 
-        city_raw = (
-            item.get("city") or item.get("place") or item.get("locality")
-            or item.get("settlement") or item.get("region") or "Россия"
+        if stream_type in ("hls", "mjpeg", "mp4", "youtube") and not url.startswith("https://"):
+            stream_type = "external"
+            source_page = source_page or url
+            youtube_id = None
+
+        name = text_value(
+            item.get("name") or item.get("title") or item.get("display_name")
+            or item.get("label") or item.get("description"),
+            "Публичная камера",
         )
-        city = text_value(city_raw, "Россия")
-        city = city_names.get(city.casefold(), city)
-        name = text_value(item.get("name") or item.get("title") or item.get("display_name") or item.get("label"), "Публичная камера")
-
         attribution = item.get("attribution") or item.get("operator") or item.get("provider") or item.get("source")
         if isinstance(attribution, dict):
             attribution = attribution.get("name") or attribution.get("label") or attribution.get("title")
         attribution = str(attribution or "PocketWorld directory; original camera publisher retains rights")
-        camera_id = str(item.get("id") or item.get("camera_id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16])
+        camera_id = str(item.get("id") or item.get("camera_id") or item.get("uid") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16])
 
         refresh_seconds = item.get("refresh_seconds") or item.get("refresh_interval_s") or item.get("frame_interval_s")
         try:
@@ -480,6 +613,8 @@ def _download_pocketworld_russia():
         except (TypeError, ValueError):
             refresh_seconds = 30
 
+        status = str(item.get("status") or item.get("state") or "listed").casefold()
+        reported_offline = status in ("offline", "dead", "unavailable", "down", "disabled")
         camera = {
             "id": "pocketworld-ru-" + camera_id,
             "name": name,
@@ -487,26 +622,35 @@ def _download_pocketworld_russia():
             "country": "RU",
             "lat": lat,
             "lng": lng,
-            "category": str(item.get("category") or item.get("scene") or "public"),
+            "category": str(item.get("category") or item.get("scene") or item.get("camera_type") or "public"),
             "stream_type": stream_type,
-            "stream_url": url,
-            "source_url": source_page if source_page.startswith("https://") else url,
+            "stream_url": url if stream_type != "external" else source_page or url,
+            "source_url": source_page if source_page.startswith(("https://", "http://")) else url,
             "attribution": attribution,
             "source": "pocketworld",
-            "resolution": item.get("resolution"),
-            "coordinates_quality": "provider",
+            "resolution": item.get("resolution") or item.get("image_resolution"),
+            "coordinates_quality": coordinates_quality,
             "last_verified": item.get("updated_at") or item.get("last_checked") or item.get("imported_at"),
-            "status": "listed",
+            "status": "reported_offline" if reported_offline else "listed",
             "refresh_seconds": refresh_seconds,
         }
-        if stream_type == "youtube":
+        if stream_type == "youtube" and youtube_id:
             camera["youtube_id"] = youtube_id
         result.append(camera)
+        formats[stream_type] = formats.get(stream_type, 0) + 1
 
+    details = {
+        "pages": page_count,
+        "rows_received": len(records),
+        "reported_total": reported_total,
+        "imported_total": len(result),
+        "skipped": skipped,
+        "formats": formats,
+    }
+    SOURCE_IMPORT_DETAILS["pocketworld"] = details
     if not result:
-        raise ValueError("PocketWorld Russia directory had no usable records with published coordinates and HTTPS sources")
-    log.info("PocketWorld Russia directory: %s usable records parsed from %s catalog rows (reported total: %s)",
-             len(result), len(records), reported_total if reported_total is not None else "unknown")
+        raise ValueError("PocketWorld Russia directory had no usable records")
+    log.info("PocketWorld Russia import diagnostics: %s", json.dumps(details, ensure_ascii=False))
     return result
 
 
