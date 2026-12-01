@@ -64,7 +64,7 @@
     <select class="filter" id="countryFilter" aria-label="Страна"><option value="">Все страны</option></select>
     <select class="filter" id="cityFilter" aria-label="Город"><option value="">Все города</option></select>
     <select class="filter" id="categoryFilter" aria-label="Категория"><option value="">Все категории</option></select>
-    <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="">Видео и снимки</option><option value="video">Только видео</option><option value="image">Только снимки</option></select>
+    <select class="filter" id="streamFilter" aria-label="Тип потока"><option value="">Видео, снимки и каталоги</option><option value="video">Только видео</option><option value="image">Только снимки</option><option value="external">Внешние страницы</option></select>
   </div>
   <div class="side-tools">
     <button class="tool map-mode" id="mapMode" title="Переключить тип карты">ГИБРИД</button>
@@ -75,13 +75,14 @@
   </div>
   <aside class="catalog-panel" id="russiaCatalogPanel" aria-hidden="true">
     <h3>Камеры России</h3>
-    <p>Каталог России объединяет Argus, PocketWorld и Famelack. В опубликованном наборе PocketWorld — 682 записи (153 видеопотока и 529 снимков); добавлены также YouTube-камеры Famelack и прямые HLS-источники Владивостока. Часть координат Famelack указана приблизительно по известной локации.</p>
-    <a href="https://github.com/famelack/famelack-data/tree/main/webcams/countries" target="_blank" rel="noopener noreferrer"><div><b>Famelack — веб-камеры</b><small>YouTube-трансляции и глобальные каталоги по странам</small></div><span>Открыть ↗</span></a>
-    <a href="https://pocketworld.org/ru/webcams/country/ru" target="_blank" rel="noopener noreferrer"><div><b>PocketWorld — 682 камеры РФ</b><small>153 видеопотока и 529 обновляемых снимков в каталоге источника</small></div><span>Открыть ↗</span></a>
-    <a href="https://opencctv.org/cameras/russia" target="_blank" rel="noopener noreferrer"><div><b>OpenCCTV — вся Россия</b><small>Общий каталог публичных камер и городов</small></div><span>Открыть ↗</span></a>
-    <a href="https://opencctv.org/cameras/russia/category/traffic" target="_blank" rel="noopener noreferrer"><div><b>Дорожные камеры РФ</b><small>Дорожная обстановка и транспортные камеры</small></div><span>Открыть ↗</span></a>
-    <a href="https://opencctv.org/cameras/russia/moscow" target="_blank" rel="noopener noreferrer"><div><b>Москва</b><small>Камеры столицы и ближайших районов</small></div><span>Открыть ↗</span></a>
-    <p class="hint">Счётчик PocketWorld относится к каталогу источника, а не к гарантированно работающим сейчас камерам. Видео и снимки отображаются раздельно; ссылки и атрибуция исходных операторов сохраняются. Поиск «Москва» также находит варианты названия города из англоязычных каталогов.</p>
+    <p>Встроенная карта показывает прямые потоки и записи с координатами, которые можно безопасно открыть. Для максимального охвата добавлены каталоги-партнёры/источники с городскими списками: их страницы открываются отдельно, поскольку не каждый каталог публикует разрешённый прямой URL/API для повторного встраивания.</p>
+    <a href="https://opencam.live/cameras/russia" target="_blank" rel="noopener noreferrer"><div><b>OpenCam — Россия · 978 камер</b><small>136 мест; 171 видеопоток, остальные — снимки. Каталог проверяет доступность камер.</small></div><span>Открыть ↗</span></a>
+    <a href="https://opencam.live/cameras/russia/moscow" target="_blank" rel="noopener noreferrer"><div><b>OpenCam — Москва · 28 камер</b><small>12 видеопотоков; снимки обновляются отдельно от непрерывного видео.</small></div><span>Открыть ↗</span></a>
+    <a href="https://www.geocam.ru/in/russia/" target="_blank" rel="noopener noreferrer"><div><b>Geocam — Россия · 1 714 камер</b><small>Каталог по федеральным округам, регионам, городам и категориям.</small></div><span>Открыть ↗</span></a>
+    <a href="https://www.geocam.ru/in/moscow/" target="_blank" rel="noopener noreferrer"><div><b>Geocam — Москва · 126 камер</b><small>Отдельные страницы камер; часть открывается на сайте оператора.</small></div><span>Открыть ↗</span></a>
+    <a href="https://cam-world.ru/geo/europe/russia" target="_blank" rel="noopener noreferrer"><div><b>Cam-World — Россия</b><small>Большой каталог российских HLS-, YouTube- и других трансляций.</small></div><span>Открыть ↗</span></a>
+    <a href="https://webcameraonline.ru/" target="_blank" rel="noopener noreferrer"><div><b>Webcameraonline — города РФ</b><small>Дополнительные городские камеры и страницы источников.</small></div><span>Открыть ↗</span></a>
+    <p class="hint">Эти цифры относятся к внешним каталогам, а не к числу прямых потоков внутри APEX. Мы не подменяем видео снимками и не обходим ограничения встраивания. В APEX отдельно помечены камеры, доступные только на странице внешнего источника.</p>
   </aside>
   <div class="bottom-info">
     <span><i class="dot"></i><b id="cameraCount">Загрузка…</b> камер</span>
@@ -177,7 +178,7 @@
         video.addEventListener('error',()=>showPlayerError('Браузер не смог открыть видеопоток. Проверь оригинальный источник.',camera),{once:true});
         if(window.Hls&&Hls.isSupported()){
           let networkRetries=0,mediaRetries=0;
-          currentHls=new Hls({enableWorker:true,lowLatencyMode:true,backBufferLength:30,maxBufferLength:30});
+          currentHls=new Hls({enableWorker:true,lowLatencyMode:true,liveSyncDurationCount:2,liveMaxLatencyDurationCount:4,maxLiveSyncPlaybackRate:1.15,backBufferLength:10,maxBufferLength:12,maxMaxBufferLength:20});
           currentHls.loadSource(url);currentHls.attachMedia(video);
           currentHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
           currentHls.on(Hls.Events.ERROR,(event,data)=>{
@@ -202,12 +203,26 @@
         player.appendChild(image);
         if(camera.stream_type==='image'){
           $('cameraStatus').textContent='ОБНОВЛЯЕМЫЙ СНИМОК';
-          $('cameraHint').textContent='Это публичная камера со снимком, а не видеопоток. Изображение обновляется раз в минуту, если источник разрешает повторную загрузку.';
+          const refreshSeconds=Math.max(15,Math.min(300,Number(camera.refresh_seconds)||30));
+          $('cameraHint').textContent='Это обновляемый снимок, а не непрерывное видео. APEX запрашивает свежий кадр примерно раз в '+refreshSeconds+' сек.; реальная частота зависит от оператора камеры.';
           imageRefreshTimer=setInterval(()=>{
             const separator=url.includes('?')?'&':'?';
             image.src=url+separator+'apex_refresh='+Date.now();
-          },60000);
+          },refreshSeconds*1000);
         }
+      }else if(camera.stream_type==='external'){
+        const box=document.createElement('div');
+        box.className='player-empty';
+        const title=document.createElement('strong');
+        title.textContent='Просмотр доступен на странице источника';
+        const description=document.createElement('span');
+        description.textContent='Этот каталог не публикует прямой поток для встраивания. Откроется исходная карточка камеры с актуальным способом просмотра.';
+        const link=document.createElement('a');
+        link.href=camera.source_url||url;link.target='_blank';link.rel='noopener noreferrer';
+        link.textContent='Открыть камеру ↗';
+        box.append(title,description,link);player.appendChild(box);
+        $('cameraStatus').textContent='ВНЕШНЯЯ ПУБЛИЧНАЯ КАМЕРА';
+        $('cameraHint').textContent='Точка и координаты взяты из открытого каталога. Воспроизведение остаётся на странице источника; APEX не копирует чужой поток.';
       }else if(camera.stream_type==='youtube'&&camera.youtube_id){
         const iframe=document.createElement('iframe');
         iframe.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(camera.youtube_id)+'?autoplay=1&mute=1&rel=0';
@@ -271,7 +286,7 @@
       const stream=$('streamFilter').value;
       const found=cameras.filter(c=>
         (!country||c.country===country)&&(!city||c.city===city)&&(!category||c.category===category)&&
-        (!stream||(stream==='image'?c.stream_type==='image':c.stream_type!=='image'))&&
+        (!stream||(stream==='image'?c.stream_type==='image':stream==='external'?c.stream_type==='external':['hls','mjpeg','mp4','youtube'].includes(c.stream_type)))&&
         (!q||searchTerms.some(term=>(c.name+' '+c.city+' '+c.country+' '+c.category).toLocaleLowerCase().includes(term)))
       );
       renderCameras(found);
@@ -294,57 +309,76 @@
     async function loadCameras(){
       $('cameraCount').textContent='Подключение к каталогу…';
       cameras=[];
-      const pageSize=5000;
-      const maxWaitAttempts=40;
-      try{
-        let firstData=null, waitAttempt=0;
-        // Wait for the background catalogue refresh, but never wait forever.
-        while(waitAttempt<maxWaitAttempts){
-          const controller=new AbortController();
-          const timeout=setTimeout(()=>controller.abort(),20000);
-          let response;
-          try{response=await fetch('/api/cameras?offset=0&limit='+pageSize,{cache:'no-store',signal:controller.signal})}
-          finally{clearTimeout(timeout)}
+      const pageSize=1200;
+      const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      async function getJson(url,timeoutMs=10000){
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),timeoutMs);
+        try{
+          const response=await fetch(url,{cache:'no-store',signal:controller.signal});
           if(!response.ok)throw new Error('HTTP '+response.status);
-          const data=await response.json();
-          if(data.loading){
-            waitAttempt++;
-            $('cameraCount').textContent='Подключение к каталогу…';
-            await new Promise(resolve=>setTimeout(resolve,1500));
-            continue;
-          }
-          if(!data.ok||!Array.isArray(data.cameras))throw new Error((data.errors||[]).join('; ')||'Каталог вернул пустой ответ');
-          firstData=data;
-          break;
-        }
-        if(!firstData)throw new Error('Каталог не завершил загрузку за 60 секунд');
-        fillFilters(firstData);
-        const total=Number(firstData.count)||firstData.cameras.length;
-        cameras=firstData.cameras;
-        renderCameras(cameras);
-        $('cameraCount').textContent='Загружено '+cameras.length.toLocaleString('ru-RU')+' / '+total.toLocaleString('ru-RU');
-        for(let offset=cameras.length;offset<total;offset+=pageSize){
-          const controller=new AbortController();
-          const timeout=setTimeout(()=>controller.abort(),25000);
-          let response;
-          try{response=await fetch('/api/cameras?offset='+offset+'&limit='+pageSize,{cache:'no-store',signal:controller.signal})}
-          finally{clearTimeout(timeout)}
-          if(!response.ok)throw new Error('HTTP '+response.status+' при загрузке части '+(Math.floor(offset/pageSize)+1));
-          const page=await response.json();
-          if(!Array.isArray(page.cameras)||page.loading)throw new Error('Сервер прервал выдачу каталога на позиции '+offset);
+          return await response.json();
+        }finally{clearTimeout(timeout)}
+      }
+      async function appendUntil(target){
+        while(cameras.length<target){
+          const offset=cameras.length;
+          const page=await getJson('/api/cameras?offset='+offset+'&limit='+pageSize);
+          if(!Array.isArray(page.cameras)||!page.cameras.length)break;
           cameras.push(...page.cameras);
           renderCameras(page.cameras,true);
-          $('cameraCount').textContent='Загружено '+cameras.length.toLocaleString('ru-RU')+' / '+total.toLocaleString('ru-RU');
-          // Yield to the browser so the progress indicator remains responsive on phones.
-          await new Promise(resolve=>setTimeout(resolve,0));
+          $('cameraCount').textContent=cameras.length.toLocaleString('ru-RU')+' камер · каталог обновляется';
+          await wait(20);
         }
+        fillCityFilter();
+      }
+      try{
+        let firstData=null;
+        // Seeds or the saved disk cache are returned immediately; long source downloads run beside the UI.
+        for(let attempt=0;attempt<12;attempt++){
+          firstData=await getJson('/api/cameras?offset=0&limit='+pageSize);
+          if(firstData.ok&&Array.isArray(firstData.cameras))break;
+          if(!firstData.loading)throw new Error((firstData.errors||[]).join('; ')||'Каталог пока пуст');
+          await wait(750);
+        }
+        if(!firstData||!firstData.ok||!Array.isArray(firstData.cameras))throw new Error('Каталог не вернул первые камеры');
+        fillFilters(firstData);
+        cameras=firstData.cameras;
         renderCameras(cameras);
-        if(firstData.errors?.length)console.warn('Some camera sources could not be loaded:',firstData.errors);
-        notify('Загружено камер: '+cameras.length.toLocaleString('ru-RU'));
+        $('cameraCount').textContent=cameras.length.toLocaleString('ru-RU')+' камер';
+        await appendUntil(Number(firstData.count)||cameras.length);
+
+        let refreshing=Boolean(firstData.refresh_running);
+        let lastTotal=Number(firstData.count)||cameras.length;
+        let loops=0;
+        while(refreshing&&loops<90){
+          await wait(2000);
+          loops++;
+          let status;
+          try{status=await getJson('/api/catalog-status',8000)}catch(e){continue}
+          const expected=Number(status.total)||0;
+          if(expected>cameras.length){
+            await appendUntil(expected);
+            lastTotal=expected;
+          }
+          refreshing=Boolean(status.refresh_running);
+          $('cameraCount').textContent=cameras.length.toLocaleString('ru-RU')+' камер'+(refreshing?' · проверка источников…':'');
+        }
+
+        // Once ingestion ends, re-fetch the final pages so updated URLs replace stale entries.
+        if(!refreshing){
+          const finalStatus=await getJson('/api/catalog-status',8000).catch(()=>null);
+          if(finalStatus&&Number(finalStatus.total)>cameras.length){
+            await appendUntil(Number(finalStatus.total));
+          }
+        }
+        fillCityFilter();
+        renderCameras(cameras);
+        notify('Каталог: '+cameras.length.toLocaleString('ru-RU')+' камер');
       }catch(error){
         console.error('Camera catalog:',error);
-        $('cameraCount').textContent='Ошибка загрузки каталога';
-        notify('Не удалось загрузить каталог: '+(error.name==='AbortError'?'тайм-аут соединения':error.message));
+        $('cameraCount').textContent=cameras.length?cameras.length.toLocaleString('ru-RU')+' камер · обновление не завершено':'Ошибка каталога';
+        notify('Не удалось обновить каталог: '+(error.name==='AbortError'?'тайм-аут соединения':error.message));
       }
     }
     $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
