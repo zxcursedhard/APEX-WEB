@@ -305,7 +305,7 @@ def _download_pocketworld_russia():
     offset = 0
     records = []
     reported_total = None
-    max_pages = 20
+    max_pages = 100
 
     for page_number in range(max_pages):
         body = json.dumps({"country": "RU", "limit": limit, "offset": offset}).encode("utf-8")
