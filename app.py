@@ -249,6 +249,247 @@ def _download_russia_catalog():
     return result
 
 
+def _pocketworld_page_entries(payload):
+    if isinstance(payload, list):
+        return payload
+    if not isinstance(payload, dict):
+        return []
+    for key in ("items", "cameras", "webcams", "records", "results"):
+        value = payload.get(key)
+        if isinstance(value, list):
+            return value
+    data = payload.get("data")
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("items", "cameras", "webcams", "records", "results"):
+            value = data.get(key)
+            if isinstance(value, list):
+                return value
+    return []
+
+
+def _pocketworld_url(value):
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in ("url", "href", "src", "stream", "image"):
+            candidate = value.get(key)
+            if isinstance(candidate, str) and candidate.startswith(("https://", "http://")):
+                return candidate.strip()
+    if isinstance(value, list):
+        for entry in value:
+            candidate = _pocketworld_url(entry)
+            if candidate:
+                return candidate
+    return ""
+
+
+def _download_pocketworld_russia():
+    """Read PocketWorld's documented, paginated public webcam directory API."""
+    limit = 96  # API documents a maximum page size of 96 records.
+    offset = 0
+    records = []
+    reported_total = None
+    max_pages = 20
+
+    for page_number in range(max_pages):
+        body = json.dumps({"country": "RU", "limit": limit, "offset": offset}).encode("utf-8")
+        req = urllib.request.Request(
+            POCKETWORLD_QUERY_URL,
+            data=body,
+            method="POST",
+            headers={
+                "User-Agent": "APEX-WEB/2.5 (public-camera-map; PocketWorld webcam directory)",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=24) as response:
+            raw = response.read(8 * 1024 * 1024 + 1)
+        if len(raw) > 8 * 1024 * 1024:
+            raise ValueError("PocketWorld webcam page exceeds 8 MiB")
+        payload = json.loads(raw.decode("utf-8"))
+        entries = _pocketworld_page_entries(payload)
+        if not entries:
+            if page_number == 0:
+                raise ValueError("PocketWorld query returned no records or an unknown response schema")
+            break
+        records.extend(entries)
+        if isinstance(payload, dict):
+            total_value = payload.get("total") or payload.get("filtered") or payload.get("count")
+            if total_value is None and isinstance(payload.get("meta"), dict):
+                total_value = payload["meta"].get("total")
+            try:
+                if total_value is not None:
+                    reported_total = int(total_value)
+            except (TypeError, ValueError):
+                pass
+        offset += len(entries)
+        if len(entries) < limit or (reported_total is not None and offset >= reported_total):
+            break
+        # The public API asks consumers to cache and keep request rates reasonable.
+        time.sleep(0.35)
+
+    result = []
+    city_names = {
+        "moscow": "Москва", "sochi": "Сочи", "astrakhan": "Астрахань",
+        "vladivostok": "Владивосток", "krasnoyarsk": "Красноярск",
+        "saint petersburg": "Санкт-Петербург", "st. petersburg": "Санкт-Петербург",
+        "novosibirsk": "Новосибирск", "volgograd": "Волгоград",
+        "nizhny novgorod": "Нижний Новгород", "yekaterinburg": "Екатеринбург",
+        "ekaterinburg": "Екатеринбург", "kazan": "Казань", "omsk": "Омск",
+        "chelyabinsk": "Челябинск", "perm": "Пермь", "ufa": "Уфа",
+        "irkutsk": "Иркутск", "murmansk": "Мурманск", "kaliningrad": "Калининград",
+        "mezhdurechensk": "Междуреченск", "myski": "Мыски", "yakutsk": "Якутск",
+        "magadan": "Магадан", "khabarovsk": "Хабаровск", "tomsk": "Томск",
+        "barnaul": "Барнаул", "krasnodar": "Краснодар", "nizhnevartovsk": "Нижневартовск",
+    }
+
+    def text_value(value, fallback=""):
+        if isinstance(value, dict):
+            return str(value.get("name") or value.get("title") or value.get("label") or fallback).strip()
+        if value is None:
+            return fallback
+        return str(value).strip()
+
+    for item in records:
+        if not isinstance(item, dict):
+            continue
+        if item.get("isPublic") is False or item.get("is_public") is False:
+            continue
+        if item.get("requires_auth") or item.get("auth_required") or item.get("isPrivate") is True:
+            continue
+        status = str(item.get("status") or item.get("state") or "").casefold()
+        if status in ("offline", "dead", "removed", "disabled", "private", "unavailable"):
+            continue
+
+        coordinates = item.get("coordinates") or item.get("position") or {}
+        lat = item.get("lat", item.get("latitude"))
+        lng = item.get("lng", item.get("lon", item.get("longitude")))
+        if isinstance(coordinates, dict):
+            lat = coordinates.get("lat", coordinates.get("latitude", lat))
+            lng = coordinates.get("lng", coordinates.get("lon", coordinates.get("longitude", lng)))
+        elif isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2:
+            lng, lat = coordinates[0], coordinates[1]
+        try:
+            lat, lng = float(lat), float(lng)
+        except (TypeError, ValueError):
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            continue
+
+        sources = item.get("sources") if isinstance(item.get("sources"), dict) else {}
+        media = item.get("media") if isinstance(item.get("media"), dict) else {}
+        url = ""
+        for key in (
+            "stream_url", "streamUrl", "hls_url", "hlsUrl", "video_url", "videoUrl",
+            "m3u8_url", "m3u8", "snapshot_url", "snapshotUrl", "image_url", "imageUrl",
+            "feed_url", "feedUrl", "direct_url", "directUrl", "url",
+        ):
+            url = _pocketworld_url(item.get(key))
+            if url:
+                break
+        if not url:
+            for key in ("stream", "hls", "m3u8", "video", "snapshot", "image", "youtube", "embed"):
+                url = _pocketworld_url(sources.get(key)) or _pocketworld_url(media.get(key))
+                if url:
+                    break
+
+        source_page = ""
+        for key in ("source_url", "sourceUrl", "page_url", "page", "website", "watch_url", "camera_url", "operator_url"):
+            source_page = _pocketworld_url(item.get(key))
+            if source_page:
+                break
+        if not url:
+            url = source_page
+        if not isinstance(url, str) or not url.startswith("https://"):
+            continue
+
+        fmt = str(
+            item.get("stream_type") or item.get("streamType") or item.get("feed_type")
+            or item.get("feedType") or item.get("format") or item.get("media_type")
+            or item.get("kind") or ""
+        ).casefold()
+        low = url.casefold()
+        youtube_id = item.get("youtube_id") or item.get("youtubeId")
+        if "youtube" in fmt or "youtu.be/" in low or "youtube.com/" in low or "youtube-nocookie.com/" in low:
+            if not youtube_id:
+                for marker in (
+                    "youtu.be/", "youtube.com/embed/", "youtube-nocookie.com/embed/",
+                    "youtube.com/live/", "youtube.com/watch?v=",
+                ):
+                    if marker in low:
+                        youtube_id = url.split(marker, 1)[1].split("&", 1)[0].split("?", 1)[0].split("/", 1)[0]
+                        break
+            if not youtube_id:
+                continue
+            stream_type = "youtube"
+        elif "mjpeg" in fmt or "multipart" in low:
+            stream_type = "mjpeg"
+        elif ".m3u8" in low or "hls" in fmt or "m3u8" in fmt:
+            stream_type = "hls"
+        elif ".mp4" in low or "mp4" in fmt:
+            stream_type = "mp4"
+        elif any(token in fmt for token in ("image", "snapshot", "jpeg", "jpg", "png", "still")) or any(
+            token in low for token in (".jpg", ".jpeg", ".png", ".webp")
+        ):
+            stream_type = "image"
+        elif source_page and url == source_page:
+            stream_type = "external"
+        else:
+            continue
+
+        city_raw = (
+            item.get("city") or item.get("place") or item.get("locality")
+            or item.get("settlement") or item.get("region") or "Россия"
+        )
+        city = text_value(city_raw, "Россия")
+        city = city_names.get(city.casefold(), city)
+        name = text_value(item.get("name") or item.get("title") or item.get("display_name") or item.get("label"), "Публичная камера")
+
+        attribution = item.get("attribution") or item.get("operator") or item.get("provider") or item.get("source")
+        if isinstance(attribution, dict):
+            attribution = attribution.get("name") or attribution.get("label") or attribution.get("title")
+        attribution = str(attribution or "PocketWorld directory; original camera publisher retains rights")
+        camera_id = str(item.get("id") or item.get("camera_id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16])
+
+        refresh_seconds = item.get("refresh_seconds") or item.get("refresh_interval_s") or item.get("frame_interval_s")
+        try:
+            refresh_seconds = max(10, min(3600, int(refresh_seconds))) if refresh_seconds is not None else 30
+        except (TypeError, ValueError):
+            refresh_seconds = 30
+
+        camera = {
+            "id": "pocketworld-ru-" + camera_id,
+            "name": name,
+            "city": city,
+            "country": "RU",
+            "lat": lat,
+            "lng": lng,
+            "category": str(item.get("category") or item.get("scene") or "public"),
+            "stream_type": stream_type,
+            "stream_url": url,
+            "source_url": source_page if source_page.startswith("https://") else url,
+            "attribution": attribution,
+            "source": "pocketworld",
+            "resolution": item.get("resolution"),
+            "coordinates_quality": "provider",
+            "last_verified": item.get("updated_at") or item.get("last_checked") or item.get("imported_at"),
+            "status": "listed",
+            "refresh_seconds": refresh_seconds,
+        }
+        if stream_type == "youtube":
+            camera["youtube_id"] = youtube_id
+        result.append(camera)
+
+    if not result:
+        raise ValueError("PocketWorld Russia directory had no usable records with published coordinates and HTTPS sources")
+    log.info("PocketWorld Russia directory: %s usable records parsed from %s catalog rows (reported total: %s)",
+             len(result), len(records), reported_total if reported_total is not None else "unknown")
+    return result
+
+
 def _download_famelack_russia():
     """Import geolocatable Russia YouTube webcams from Famelack's MIT dataset."""
     req = urllib.request.Request(
