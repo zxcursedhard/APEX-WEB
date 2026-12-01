@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 17
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v17.json")
+CAMERA_CACHE_SCHEMA = 18
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v18.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -1049,13 +1049,13 @@ def cameras():
     query = (request.args.get("q") or "").strip().casefold()
     country = (request.args.get("country") or "").strip().upper()
     category = (request.args.get("category") or "").strip().casefold()
+    stream = (request.args.get("stream") or "all").strip().casefold()
 
     filtered = items
     if country:
         filtered = [item for item in filtered if item["country"] == country]
     if category:
         filtered = [item for item in filtered if item["category"].casefold() == category]
-    stream = (request.args.get("stream") or "all").strip().casefold()
     if stream == "video":
         filtered = [item for item in filtered if item.get("stream_type") in ("hls", "mjpeg", "youtube")]
     elif stream == "clip":
@@ -1070,6 +1070,22 @@ def cameras():
             if query in (item["name"] + " " + item["city"] + " " + item["country"] + " " + item["category"]).casefold()
         ]
 
+    bbox = (request.args.get("bbox") or "").strip()
+    if bbox:
+        try:
+            west, south, east, north = [float(part) for part in bbox.split(",")]
+            if not (-180 <= west <= 180 and -180 <= east <= 180 and
+                    -90 <= south <= 90 and -90 <= north <= 90 and west < east and south < north):
+                raise ValueError("bbox coordinates out of range")
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "bbox must be west,south,east,north"}), 400
+        filtered = [
+            item for item in filtered
+            if item.get("lat") is not None and item.get("lng") is not None
+            and south <= float(item["lat"]) <= north
+            and west <= float(item["lng"]) <= east
+        ]
+
     try:
         offset = max(0, int(request.args.get("offset", "0")))
         limit = min(50000, max(1, int(request.args.get("limit", "50000"))))
@@ -1080,12 +1096,26 @@ def cameras():
     categories = sorted({item["category"] for item in items if item["category"]})
     ru_items = [item for item in items if item.get("country") == "RU"]
     cities_by_country = {}
+    city_centres_by_country = {}
     for item in items:
         code = item.get("country") or ""
-        city = item.get("city") or ""
+        city = (item.get("city") or "").strip()
+        lat, lng = item.get("lat"), item.get("lng")
         if code and city and city != "Worldwide":
             cities_by_country.setdefault(code, set()).add(city)
+            if lat is not None and lng is not None:
+                acc = city_centres_by_country.setdefault(code, {}).setdefault(city, [0.0, 0.0, 0])
+                acc[0] += float(lat)
+                acc[1] += float(lng)
+                acc[2] += 1
     cities_by_country = {code: sorted(cities) for code, cities in cities_by_country.items()}
+    city_centres_by_country = {
+        code: {
+            city: [round(total_lat / count, 6), round(total_lng / count, 6)]
+            for city, (total_lat, total_lng, count) in values.items() if count
+        }
+        for code, values in city_centres_by_country.items()
+    }
     return jsonify({
         "ok": bool(items),
         "loading": loading and not bool(items),
@@ -1096,6 +1126,7 @@ def cameras():
         "countries": countries,
         "categories": categories,
         "cities_by_country": cities_by_country,
+        "city_centres_by_country": city_centres_by_country,
         "video": sum(1 for item in items if item.get("stream_type") in ("hls", "mjpeg", "youtube")),
         "clips": sum(1 for item in items if item.get("stream_type") == "mp4"),
         "snapshots": sum(1 for item in items if item.get("stream_type") == "image"),
