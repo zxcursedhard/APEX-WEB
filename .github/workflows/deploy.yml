@@ -157,15 +157,15 @@ jobs:
 
           echo "Checking Russia viewport API..."
           RU_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?country=RU&bbox=19%2C41%2C180%2C82&limit=5')"
-          printf '%s' "$RU_SMOKE" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert d.get("count",0)>0, d; assert len(d.get("cameras",[]))<=5, d; assert all(c.get("country")=="RU" for c in d["cameras"]), d; print("APEX_RUSSIA_VIEWPORT_OK count=%s sample=%s" % (d["count"],len(d["cameras"])))'
+          printf '%s' "$RU_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert d.get("count",0)>0, d; assert len(d.get("cameras",[]))<=5, d; assert all(c.get("country")=="RU" for c in d["cameras"]), d; print("APEX_RUSSIA_VIEWPORT_OK count=%s sample=%s" % (d["count"],len(d["cameras"])))'
 
           echo "Checking Moscow city viewport API..."
           MOSCOW_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?country=RU&city=%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0&bbox=37.3%2C55.5%2C37.9%2C55.9&limit=30')"
-          printf '%s' "$MOSCOW_SMOKE" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert d.get("count",0)>0, d; assert all(c.get("country")=="RU" and c.get("city")=="Москва" for c in d["cameras"]), d; print("APEX_MOSCOW_VIEWPORT_OK count=%s" % d["count"])'
+          printf '%s' "$MOSCOW_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert d.get("count",0)>0, d; assert all(c.get("country")=="RU" and c.get("city")=="Москва" for c in d["cameras"]), d; print("APEX_MOSCOW_VIEWPORT_OK count=%s" % d["count"])'
 
           echo "Checking global overview sampling..."
           WORLD_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?bbox=-180%2C-85%2C180%2C85&overview=1&limit=5')"
-          printf '%s' "$WORLD_SMOKE" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert len(d.get("cameras",[]))<=5, d; assert d.get("count",0)>=len(d.get("cameras",[])), d; print("APEX_GLOBAL_OVERVIEW_OK count=%s sample=%s sampled=%s" % (d["count"],len(d["cameras"]),d.get("sampled")))'
+          printf '%s' "$WORLD_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert len(d.get("cameras",[]))<=5, d; assert d.get("count",0)>=len(d.get("cameras",[])), d; print("APEX_GLOBAL_OVERVIEW_OK count=%s sample=%s sampled=%s" % (d["count"],len(d["cameras"]),d.get("sampled")))'
 
           echo "Waiting up to 240 seconds for a fresh camera catalogue (the previous cache version is intentionally stale)..."
           for attempt in $(seq 1 80); do
