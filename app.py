@@ -7,7 +7,7 @@ import os
 import threading
 import time
 import urllib.request
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, make_response, render_template, request
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
@@ -758,7 +758,13 @@ def get_camera_catalog(force=False):
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    response = make_response(render_template("index.html"))
+    # Telegram's Android WebView can retain an old Mini App document after a deploy.
+    # Always revalidate the HTML so a new camera catalogue UI is actually loaded.
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 
 @app.get("/api/cameras")
