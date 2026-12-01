@@ -414,6 +414,7 @@ def get_camera_catalog(force=False):
 
         def publish_batch(batch, label):
             nonlocal loaded
+            global _camera_cache, _cache_source, _cache_errors
             if batch:
                 loaded = _dedupe_cameras(loaded + batch)
                 _camera_cache = loaded
