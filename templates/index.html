@@ -75,7 +75,8 @@
   </div>
   <aside class="catalog-panel" id="russiaCatalogPanel" aria-hidden="true">
     <h3>Камеры России</h3>
-    <p>Каталог России объединяет Argus и PocketWorld: в опубликованном наборе PocketWorld — 682 записи (видео и обновляемые снимки). Прямые HLS-камеры Владивостока добавлены отдельно. Доступность каждого источника зависит от оператора.</p>
+    <p>Каталог России объединяет Argus, PocketWorld и Famelack. В опубликованном наборе PocketWorld — 682 записи (153 видеопотока и 529 снимков); добавлены также YouTube-камеры Famelack и прямые HLS-источники Владивостока. Часть координат Famelack указана приблизительно по известной локации.</p>
+    <a href="https://github.com/famelack/famelack-data/tree/main/webcams/countries" target="_blank" rel="noopener noreferrer"><div><b>Famelack — веб-камеры</b><small>YouTube-трансляции и глобальные каталоги по странам</small></div><span>Открыть ↗</span></a>
     <a href="https://pocketworld.org/ru/webcams/country/ru" target="_blank" rel="noopener noreferrer"><div><b>PocketWorld — 682 камеры РФ</b><small>153 видеопотока и 529 обновляемых снимков в каталоге источника</small></div><span>Открыть ↗</span></a>
     <a href="https://opencctv.org/cameras/russia" target="_blank" rel="noopener noreferrer"><div><b>OpenCCTV — вся Россия</b><small>Общий каталог публичных камер и городов</small></div><span>Открыть ↗</span></a>
     <a href="https://opencctv.org/cameras/russia/category/traffic" target="_blank" rel="noopener noreferrer"><div><b>Дорожные камеры РФ</b><small>Дорожная обстановка и транспортные камеры</small></div><span>Открыть ↗</span></a>
@@ -262,6 +263,8 @@
     }
     function applyFilters(){
       const q=$('search').value.trim().toLocaleLowerCase();
+      const searchAliases={'москва':'moscow','moscow':'москва','санкт-петербург':'saint petersburg','saint petersburg':'санкт-петербург','владивосток':'vladivostok','vladivostok':'владивосток','новосибирск':'novosibirsk','novosibirsk':'новосибирск','астрахань':'astrakhan','astrakhan':'астрахань'};
+      const searchTerms=[q,searchAliases[q]].filter(Boolean);
       const country=$('countryFilter').value;
       const category=$('categoryFilter').value;
       const city=$('cityFilter').value;
@@ -269,7 +272,7 @@
       const found=cameras.filter(c=>
         (!country||c.country===country)&&(!city||c.city===city)&&(!category||c.category===category)&&
         (!stream||(stream==='image'?c.stream_type==='image':c.stream_type!=='image'))&&
-        (!q||(c.name+' '+c.city+' '+c.country+' '+c.category).toLocaleLowerCase().includes(q))
+        (!q||searchTerms.some(term=>(c.name+' '+c.city+' '+c.country+' '+c.category).toLocaleLowerCase().includes(term)))
       );
       renderCameras(found);
       if(!found.length&&q){
