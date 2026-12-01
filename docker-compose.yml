@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     environment:
       PORT: "5000"
+      CAMERA_CACHE_FILE: "/data/apex-web-camera-catalog-v8.json"
+    volumes:
+      - apex-web-data:/data
     ports:
       - "127.0.0.1:5088:5000"
     healthcheck:
@@ -13,3 +16,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+volumes:
+  apex-web-data:
+    name: apex-web-data
