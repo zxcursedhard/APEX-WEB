@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 12
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v12.json")
+CAMERA_CACHE_SCHEMA = 13
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v13.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -250,7 +250,7 @@ def _download_russia_catalog():
             "id": "ru-" + camera_id,
             "name": (item.get("name") or "Публичная камера").strip(),
             "city": city,
-            "country": "RU",
+            "country": item_country,
             "lat": lat,
             "lng": lng,
             "category": "traffic",
@@ -506,6 +506,17 @@ def _download_pocketworld_russia():
         # Unknown location remains searchable but is not falsely labelled as a city.
         city = text_value(city_raw, "")
         city = city_names.get(city.casefold(), city)
+        city_key = city.casefold().strip()
+        if city_key in ("россия", "russia", "ru", "unknown", "unknown city", "город не указан"):
+            city = ""
+            city_key = ""
+
+        # A few rows returned by PocketWorld's RU query are explicitly Japanese
+        # settlements. Correct their ISO country code instead of plotting them in Russia.
+        if city_key in {"aomori", "hakodate", "niseko", "oshidomari", "rishiri", "yoichi"}:
+            item_country = "JP"
+        else:
+            item_country = "RU"
         coordinates_quality = "provider"
 
         try:
@@ -1023,14 +1034,18 @@ def catalog_status():
     by_country = {}
     by_source = {}
     by_city_ru = {}
+    russia_unassigned_city_records = 0
     for item in items:
         country = item.get("country") or "unknown"
         provider = item.get("source") or "unknown"
         by_country[country] = by_country.get(country, 0) + 1
         by_source[provider] = by_source.get(provider, 0) + 1
         if country == "RU":
-            city = item.get("city") or "Город не указан"
-            by_city_ru[city] = by_city_ru.get(city, 0) + 1
+            city = (item.get("city") or "").strip()
+            if city and city.casefold() not in ("россия", "russia", "ru", "город не указан"):
+                by_city_ru[city] = by_city_ru.get(city, 0) + 1
+            else:
+                russia_unassigned_city_records += 1
     ru_items = [item for item in items if item.get("country") == "RU"]
     return jsonify({
         "ok": bool(items),
@@ -1053,6 +1068,7 @@ def catalog_status():
         "russia_snapshots": sum(1 for item in ru_items if item.get("stream_type") == "image"),
         "russia_external": sum(1 for item in ru_items if item.get("stream_type") == "external"),
         "russia_by_city": dict(sorted(by_city_ru.items(), key=lambda row: row[1], reverse=True)),
+        "russia_unassigned_city_records": russia_unassigned_city_records,
         "source_import_details": SOURCE_IMPORT_DETAILS,
         "cache_version": CAMERA_CACHE_SCHEMA,
         "cached_at": int(_cache_time) if _cache_time else None,
