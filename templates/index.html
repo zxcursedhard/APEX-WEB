@@ -380,13 +380,12 @@
         // Once ingestion ends, re-fetch the final pages so updated URLs replace stale entries.
         if(!refreshing){
           const finalStatus=await getJson('/api/catalog-status',8000).catch(()=>null);
-          if(finalStatus&&Number(finalStatus.total)>cameras.length){
-            await appendUntil(Number(finalStatus.total));
-          }
+          const finalExpected=finalStatus?(activeStream==='video'?Number(finalStatus.video)||0:activeStream==='image'?Number(finalStatus.snapshots)||0:activeStream==='external'?Number(finalStatus.source_links)||0:Number(finalStatus.total)||0):0;
+          if(finalExpected>cameras.length)await appendUntil(finalExpected);
         }
         fillCityFilter();
-        renderCameras(cameras);
-        notify('Каталог: '+cameras.length.toLocaleString('ru-RU')+' камер');
+        applyFilters();
+        notify('Загружено: '+cameras.length.toLocaleString('ru-RU')+(activeStream==='video'?' видеопотоков':activeStream==='image'?' снимков':activeStream==='external'?' внешних карточек':' камер'));
       }catch(error){
         console.error('Camera catalog:',error);
         $('cameraCount').textContent=cameras.length?cameras.length.toLocaleString('ru-RU')+' камер · обновление не завершено':'Ошибка каталога';
