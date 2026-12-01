@@ -33,8 +33,8 @@ SNAPSHOT_API_URL = (
     "cameras.json?ref=" + SNAPSHOT_REVISION
 )
 CACHE_SECONDS = 30 * 60
-CAMERA_CACHE_SCHEMA = 14
-CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v14.json")
+CAMERA_CACHE_SCHEMA = 15
+CACHE_FILE = os.environ.get("CAMERA_CACHE_FILE", "/data/apex-web-camera-catalog-v15.json")
 ALLOWED_TYPES = {"hls", "mjpeg", "mp4", "image"}
 
 _cache_lock = threading.Lock()
@@ -319,7 +319,7 @@ def _download_pocketworld_russia():
     page_count = 0
 
     for page_number in range(max_pages):
-        body = json.dumps({"country": item_country, "limit": limit, "offset": offset}).encode("utf-8")
+        body = json.dumps({"country": "RU", "limit": limit, "offset": offset}).encode("utf-8")
         req = urllib.request.Request(
             POCKETWORLD_QUERY_URL,
             data=body,
@@ -645,7 +645,7 @@ def _download_pocketworld_russia():
             "id": "pocketworld-ru-" + camera_id,
             "name": name,
             "city": city,
-            "country": "RU",
+            "country": item_country,
             "lat": lat,
             "lng": lng,
             "category": str(item.get("category") or item.get("scene") or item.get("camera_type") or "public"),
@@ -819,7 +819,12 @@ def _dedupe_cameras(items):
             continue
         previous = by_url.get(url)
         priority = {"hls": 5, "mjpeg": 5, "mp4": 5, "youtube": 5, "image": 3, "external": 1}
-        if previous is None or priority.get(item.get("stream_type"), 0) > priority.get(previous.get("stream_type"), 0):
+        new_priority = priority.get(item.get("stream_type"), 0)
+        old_priority = priority.get(previous.get("stream_type"), 0) if previous else -1
+        same_source_refresh = previous is not None and item.get("source") == previous.get("source")
+        if previous is None or new_priority > old_priority or (new_priority == old_priority and same_source_refresh):
+            # A newly fetched record from the same upstream replaces its stale cached
+            # copy so country/city/coordinates/status corrections actually take effect.
             by_url[url] = item
     return list(by_url.values())
 
