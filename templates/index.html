@@ -629,7 +629,15 @@
       }
     }
     $('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilters,220)});
-    $('countryFilter').addEventListener('change',()=>{fillCityFilter();applyFilters()});$('cityFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',loadCameras);
+    $('countryFilter').addEventListener('change',()=>{
+      fillCityFilter();applyFilters();
+      // Selecting Russia from a world view frames the whole country so the
+      // external viewport catalogue can return its Russian clusters too.
+      if($('countryFilter').value==='RU'&&map&&map.getZoom()<4){
+        map.fitBounds([[41,19],[82,180]],{padding:[35,35],maxZoom:5});
+      }
+    });
+    $('cityFilter').addEventListener('change',applyFilters);$('categoryFilter').addEventListener('change',applyFilters);$('streamFilter').addEventListener('change',loadCameras);
     $('close').onclick=closeSheet;$('backdrop').onclick=closeSheet;
     $('mapMode').onclick=()=>setMapMode(activeMapMode==='hybrid'?'street':'hybrid');
     $('openEyeButton').onclick=toggleOpenEye;
