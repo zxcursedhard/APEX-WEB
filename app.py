@@ -399,13 +399,14 @@ def _download_pocketworld_russia():
         for key in (
             "stream_url", "streamUrl", "hls_url", "hlsUrl", "video_url", "videoUrl",
             "m3u8_url", "m3u8", "snapshot_url", "snapshotUrl", "image_url", "imageUrl",
-            "feed_url", "feedUrl", "direct_url", "directUrl", "url",
+            "feed_url", "feedUrl", "direct_url", "directUrl", "player_url", "playerUrl",
+            "watch_url", "page_url", "embed_url", "url",
         ):
             url = _pocketworld_url(item.get(key))
             if url:
                 break
         if not url:
-            for key in ("stream", "hls", "m3u8", "video", "snapshot", "image", "youtube", "embed"):
+            for key in ("stream", "hls", "m3u8", "video", "snapshot", "image", "youtube", "embed", "player", "iframe", "page", "website"):
                 url = _pocketworld_url(sources.get(key)) or _pocketworld_url(media.get(key))
                 if url:
                     break
@@ -449,6 +450,10 @@ def _download_pocketworld_russia():
             token in low for token in (".jpg", ".jpeg", ".png", ".webp")
         ):
             stream_type = "image"
+        elif any(token in fmt for token in ("iframe", "player", "operator", "embed", "external", "page")):
+            stream_type = "external"
+            if not source_page:
+                source_page = url
         elif source_page and url == source_page:
             stream_type = "external"
         else:
