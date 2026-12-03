@@ -1,0 +1,88 @@
+name: Restart hosted bots
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/restart-bots.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: hosted-bots-restart
+  cancel-in-progress: false
+
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$SSH_HOST"
+          test -n "$SSH_PRIVATE_KEY"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/host_key
+          chmod 600 ~/.ssh/host_key
+          ssh-keygen -y -f ~/.ssh/host_key >/dev/null
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Restart bot services without touching databases or Nginx
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          PORT="${SSH_PORT:-22}"
+          ssh -i ~/.ssh/host_key -p "$PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "deploy@$SSH_HOST" 'sudo -n bash -se' <<'REMOTE'
+          set -Eeuo pipefail
+          echo "=== Active bot-related systemd services ==="
+          mapfile -t UNITS < <(systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}' | grep -Ei '(^|[-_.])(titan|arena|bot)([-_.@]|\.service$)|apex.*bot' | grep -vE '\.timer$' || true)
+          FOUND_TITAN=0
+          for unit in "${UNITS[@]}"; do
+            case "$unit" in
+              nginx.service|docker.service|ssh.service|sshd.service) continue ;;
+            esac
+            echo "Restarting systemd unit: $unit"
+            systemctl restart "$unit"
+            systemctl is-active --quiet "$unit"
+            [ "$unit" != "titan.service" ] || FOUND_TITAN=1
+          done
+          if [ "$FOUND_TITAN" -eq 0 ] && systemctl is-active --quiet titan.service; then
+            echo "Restarting TITAN Enterprise"
+            systemctl restart titan.service
+            systemctl is-active --quiet titan.service
+          fi
+
+          echo "=== APEX AI bot/API container ==="
+          if [ -s /opt/apex_ai/apex_ai_full/docker-compose.yml ]; then
+            docker compose -f /opt/apex_ai/apex_ai_full/docker-compose.yml up -d --no-deps app
+            docker compose -f /opt/apex_ai/apex_ai_full/docker-compose.yml ps app
+          else
+            echo "APEX AI Compose file not found; skipped"
+          fi
+
+          echo "=== APEX WEB container ==="
+          if docker inspect apex-web >/dev/null 2>&1; then
+            PROJECT="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project" }}')"
+            [ "$PROJECT" = "apex-web" ] || { echo "Container apex-web belongs to unexpected project; aborting"; exit 41; }
+            docker restart apex-web
+            docker inspect apex-web --format 'APEX_WEB_STATE={{.State.Status}}'
+          else
+            echo "APEX WEB container not found; skipped"
+          fi
+
+          echo "=== Verification ==="
+          systemctl is-active titan.service 2>/dev/null || true
+          docker ps --format 'table {{.Names}}\t{{.Status}}' | grep -Ei 'apex|titan|arena|bot' || true
+          echo "BOT_RESTARTS_COMPLETED"
+          REMOTE
