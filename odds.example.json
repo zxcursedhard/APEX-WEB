@@ -1,0 +1,13 @@
+{
+  "model_source": "example-independent-model",
+  "model_version": "demo-1",
+  "events": [{
+    "event_id": "demo-001", "sport": "Football", "league": "Demo league",
+    "home": "Team A", "away": "Team B",
+    "markets": [{ "market": "1X2", "outcomes": [
+      {"selection":"Team A","odds":2.10,"model_probability":0.52,"model_source":"demo-independent-model","model_version":"demo-1"},
+      {"selection":"Draw","odds":3.40,"model_probability":0.25,"model_source":"demo-independent-model","model_version":"demo-1"},
+      {"selection":"Team B","odds":3.60,"model_probability":0.23,"model_source":"demo-independent-model","model_version":"demo-1"}
+    ]}]
+  }]
+}
