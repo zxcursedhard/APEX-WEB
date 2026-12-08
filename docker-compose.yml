@@ -3,20 +3,27 @@ services:
     build: .
     container_name: apex-web
     restart: unless-stopped
+    init: true
+    env_file: [.env]
     environment:
       PORT: "5000"
-      CAMERA_CACHE_FILE: "/data/apex-web-camera-catalog-v18.json"
+      DB_PATH: /data/apex-winline.sqlite3
+      ODDS_FILE: /data/odds.json
+      MIN_EV: ${MIN_EV:-0.03}
+      MIN_EDGE: ${MIN_EDGE:-0.02}
+      SCAN_INTERVAL: ${SCAN_INTERVAL:-90}
     volumes:
       - apex-web-data:/data
     ports:
       - "127.0.0.1:5088:5000"
+    cpus: 1.0
+    mem_limit: 650m
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health',timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
-
 volumes:
   apex-web-data:
     name: apex-web-data
