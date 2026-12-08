@@ -1,4 +1,4 @@
-name: Deploy APEX WEB
+name: Deploy APEX WINLINE
 
 on:
   push:
@@ -17,186 +17,106 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate source syntax before touching the VPS
-        shell: bash
+      - name: Validate source
         run: |
           set -Eeuo pipefail
+          touch .env
+          python -m py_compile app.py tests/test_analysis.py
+          python -m unittest discover -s tests -v
           python - <<'PY'
-          import ast
-          import re
+          import json
           from pathlib import Path
-          ast.parse(Path("app.py").read_text(encoding="utf-8"))
-          html = Path("templates/index.html").read_text(encoding="utf-8")
-          scripts = re.findall("<script[^>]*>(.*?)</script>", html, flags=re.I | re.S)
-          inline = [script for script in scripts if script.strip()]
-          if not inline:
-              raise SystemExit("No inline JavaScript found")
-          Path("/tmp/apex-web-inline.js").write_text(inline[-1], encoding="utf-8")
-          print("APEX WEB Python and JavaScript extracted: OK")
+          json.loads(Path("odds.example.json").read_text(encoding="utf-8"))
+          print("Python and sample feed: OK")
           PY
-          node --check /tmp/apex-web-inline.js
-          echo "APEX WEB JavaScript syntax: OK"
           docker compose -f docker-compose.yml config -q
-          echo "APEX WEB Compose definition: OK"
 
-      - name: Validate deployment secrets and source
+      - name: Validate SSH secrets
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        shell: bash
+          SSH_HOST: \${{ secrets.SSH_HOST }}
+          SSH_PRIVATE_KEY: \${{ secrets.SSH_PRIVATE_KEY }}
         run: |
           set -Eeuo pipefail
-          test -n "$SSH_HOST" || { echo "Missing SSH_HOST"; exit 1; }
-          test -n "$SSH_PRIVATE_KEY" || { echo "Missing SSH_PRIVATE_KEY"; exit 1; }
-          test -s Dockerfile && test -s docker-compose.yml && test -s app.py || { echo "APEX WEB source files are incomplete"; exit 1; }
+          test -n "$SSH_HOST"
+          test -n "$SSH_PRIVATE_KEY"
 
       - name: Configure SSH
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        shell: bash
+          SSH_HOST: \${{ secrets.SSH_HOST }}
+          SSH_PORT: \${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: \${{ secrets.SSH_PRIVATE_KEY }}
         run: |
           set -Eeuo pipefail
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/apex_web_key
           chmod 600 ~/.ssh/apex_web_key
           ssh-keygen -y -f ~/.ssh/apex_web_key >/dev/null
-          PORT="$SSH_PORT"
-          if [ -z "$PORT" ]; then PORT=22; fi
+          PORT="\${SSH_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy isolated APEX WEB release
+      - name: Deploy only APEX-WEB
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          DEPLOY_SHA: ${{ github.sha }}
-        shell: bash
+          SSH_HOST: \${{ secrets.SSH_HOST }}
+          SSH_PORT: \${{ secrets.SSH_PORT }}
+          SSH_USER: \${{ secrets.SSH_USER }}
+          DEPLOY_SHA: \${{ github.sha }}
         run: |
           set -Eeuo pipefail
-          PORT="$SSH_PORT"
-          if [ -z "$PORT" ]; then PORT=22; fi
-          REMOTE_USER="deploy"
+          PORT="\${SSH_PORT:-22}"
+          REMOTE_USER="\${SSH_USER:-deploy}"
           ARCHIVE="$RUNNER_TEMP/apex-web-$DEPLOY_SHA.tar.gz"
           REMOTE_ARCHIVE="/tmp/apex-web-$DEPLOY_SHA.tar.gz"
-
-          tar --exclude=.git -czf "$ARCHIVE" .
-          ARCHIVE_SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
-
-          scp -i ~/.ssh/apex_web_key -P "$PORT" \
-            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
-            "$ARCHIVE" "$REMOTE_USER@$SSH_HOST:$REMOTE_ARCHIVE"
-
-          ssh -i ~/.ssh/apex_web_key -p "$PORT" \
-            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
-            "$REMOTE_USER@$SSH_HOST" \
-            "DEPLOY_SHA='$DEPLOY_SHA' REMOTE_ARCHIVE='$REMOTE_ARCHIVE' DEPLOY_ARCHIVE_SHA256='$ARCHIVE_SHA256' bash -se" <<'REMOTE'
+          tar --exclude=.git --exclude=.env -czf "$ARCHIVE" .
+          SUM="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          scp -i ~/.ssh/apex_web_key -P "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes "$ARCHIVE" "$REMOTE_USER@$SSH_HOST:$REMOTE_ARCHIVE"
+          ssh -i ~/.ssh/apex_web_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes "$REMOTE_USER@$SSH_HOST" "DEPLOY_SHA='$DEPLOY_SHA' REMOTE_ARCHIVE='$REMOTE_ARCHIVE' ARCHIVE_SUM='$SUM' bash -se" <<'REMOTE'
           set -Eeuo pipefail
           trap 'rm -f "$REMOTE_ARCHIVE"' EXIT
-
           APP_DIR="$HOME/apex_web_release_$DEPLOY_SHA"
-          case "$APP_DIR" in "$HOME"/apex_web_release_*) ;; *) echo "Unsafe release path"; exit 30;; esac
-
-          command -v docker >/dev/null 2>&1 || { echo "Docker unavailable to deploy account"; exit 31; }
-          docker info >/dev/null 2>&1 || { echo "Deploy account cannot access Docker"; exit 32; }
-          docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin unavailable"; exit 33; }
-          command -v ss >/dev/null 2>&1 || { echo "Cannot safely inspect port 5088"; exit 34; }
-
+          case "$APP_DIR" in "$HOME"/apex_web_release_*) ;; *) exit 30;; esac
+          command -v docker >/dev/null 2>&1 || { echo "Docker unavailable"; exit 31; }
+          docker info >/dev/null 2>&1 || { echo "No Docker permission"; exit 32; }
+          docker compose version >/dev/null 2>&1 || { echo "Compose unavailable"; exit 33; }
+          command -v ss >/dev/null 2>&1 || exit 34
           OLD_WORKDIR=""
           if docker inspect apex-web >/dev/null 2>&1; then
-            OLD_PROJECT="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project" }}')"
-            test "$OLD_PROJECT" = "apex-web" || { echo "Container name apex-web belongs to another Compose project; aborting"; exit 35; }
+            PROJECT="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project" }}')"
+            test "$PROJECT" = "apex-web" || { echo "Container name conflict; aborting"; exit 35; }
             OLD_WORKDIR="$(docker inspect apex-web --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}')"
-            case "$OLD_WORKDIR" in "$HOME"/apex_web_release_*) ;; *) echo "Existing APEX WEB release path is unexpected; aborting"; exit 36;; esac
+            case "$OLD_WORKDIR" in "$HOME"/apex_web_release_*) ;; *) echo "Unexpected release path"; exit 36;; esac
           fi
-
-          if ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq '(^|:)5088$'; then
-            PUBLISHED="$(docker ps --filter publish=5088 --format '{{.Names}}' | grep -Fx 'apex-web' || true)"
-            test -n "$PUBLISHED" && test -n "$OLD_WORKDIR" || {
-              echo "Port 5088 is occupied by something other than this APEX WEB service. No deployment changes were made."
-              exit 37
-            }
+          if ss -ltnH | awk '{print $4}' | grep -Eq '(^|:)5088$'; then
+            PUBLISHED="$(docker ps --filter publish=5088 --format '{{.Names}}' | grep -Fx apex-web || true)"
+            test -n "$PUBLISHED" && test -n "$OLD_WORKDIR" || { echo "Port 5088 belongs to another service; no changes made"; exit 37; }
           fi
-
-          echo "$DEPLOY_ARCHIVE_SHA256  $REMOTE_ARCHIVE" | sha256sum -c -
-          if [ -e "$APP_DIR" ]; then
-            find "$APP_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-          else
-            mkdir -p "$APP_DIR"
-          fi
+          echo "$ARCHIVE_SUM  $REMOTE_ARCHIVE" | sha256sum -c -
+          mkdir -p "$APP_DIR"
+          find "$APP_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
           tar -xzf "$REMOTE_ARCHIVE" -C "$APP_DIR"
+          if [ -n "$OLD_WORKDIR" ] && [ -f "$OLD_WORKDIR/.env" ]; then
+            cp "$OLD_WORKDIR/.env" "$APP_DIR/.env"
+            chmod 600 "$APP_DIR/.env"
+          fi
+          touch "$APP_DIR/.env"
           cd "$APP_DIR"
-
-          test -s docker-compose.yml && test -s Dockerfile && test -s app.py || { echo "Required APEX WEB source files are missing"; exit 38; }
-          docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" config -q
-
-          echo "Building and starting only Compose project apex-web."
-          docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" up -d --build
-
+          test -s app.py && test -s Dockerfile && test -s docker-compose.yml
+          docker compose --env-file "$APP_DIR/.env" -p apex-web -f "$APP_DIR/docker-compose.yml" config -q
+          docker compose --env-file "$APP_DIR/.env" -p apex-web -f "$APP_DIR/docker-compose.yml" up -d --build
           HEALTHY=0
-          for attempt in $(seq 1 30); do
-            if curl -fsS --max-time 4 http://127.0.0.1:5088/health >/dev/null; then
-              HEALTHY=1
-              break
-            fi
+          for n in $(seq 1 30); do
+            if curl -fsS --max-time 4 http://127.0.0.1:5088/health >/tmp/apex-health.json; then HEALTHY=1; break; fi
             sleep 3
           done
-
           if [ "$HEALTHY" != "1" ]; then
-            echo "APEX WEB health check failed."
-            docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" logs --tail=80 || true
+            echo "Health check failed"; docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" logs --tail=80 || true
             if [ -n "$OLD_WORKDIR" ] && [ -s "$OLD_WORKDIR/docker-compose.yml" ]; then
-              echo "Attempting rollback to previous APEX WEB release only."
-              docker compose -p apex-web -f "$OLD_WORKDIR/docker-compose.yml" up -d --no-deps --build || true
+              echo "Rollback APEX-WEB only"; docker compose -p apex-web -f "$OLD_WORKDIR/docker-compose.yml" up -d --no-deps --build || true
             fi
             exit 39
           fi
-
+          cat /tmp/apex-health.json
           echo "APEX_WEB_HEALTH=OK"
           echo "APEX_WEB_RELEASE=$DEPLOY_SHA"
-
-          echo "Checking Russia viewport API..."
-          RU_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?country=RU&bbox=19%2C41%2C180%2C82&limit=5')"
-          printf '%s' "$RU_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert d.get("count",0)>0, d; assert len(d.get("cameras",[]))<=5, d; assert all(c.get("country")=="RU" for c in d["cameras"]), d; print("APEX_RUSSIA_VIEWPORT_OK count=%s sample=%s" % (d["count"],len(d["cameras"])))'
-
-          echo "Checking Moscow city viewport API..."
-          MOSCOW_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?country=RU&city=%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0&bbox=37.3%2C55.5%2C37.9%2C55.9&limit=30')"
-          printf '%s' "$MOSCOW_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert d.get("count",0)>0, d; assert all(c.get("country")=="RU" and c.get("city")=="Москва" for c in d["cameras"]), d; print("APEX_MOSCOW_VIEWPORT_OK count=%s" % d["count"])'
-
-          echo "Checking global overview sampling..."
-          WORLD_SMOKE="$(curl -fsS --max-time 12 'http://127.0.0.1:5088/api/cameras?bbox=-180%2C-85%2C180%2C85&overview=1&limit=5')"
-          printf '%s' "$WORLD_SMOKE" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok"), d; assert len(d.get("cameras",[]))<=5, d; assert d.get("count",0)>=len(d.get("cameras",[])), d; print("APEX_GLOBAL_OVERVIEW_OK count=%s sample=%s sampled=%s" % (d["count"],len(d["cameras"]),d.get("sampled")))'
-
-          echo "Checking OpenEye public Russia viewport (non-blocking)..."
-          OPENEYE_RUSSIA="$(curl -fsS --max-time 10 'https://api.openeye.cam/v1/catalog/map?bbox=19%2C41%2C180%2C82&zoom=4&cluster=auto' || true)"
-          if [ -n "$OPENEYE_RUSSIA" ]; then
-            printf '%s' "$OPENEYE_RUSSIA" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("APEX_OPENEYE_RUSSIA total=%s free=%s mode=%s clusters=%s items=%s" % (d.get("total",0),d.get("free",0),d.get("mode","unknown"),len(d.get("clusters",[])),len(d.get("items",[]))))' || echo "APEX_OPENEYE_RUSSIA=response-unparseable"
-          else
-            echo "APEX_OPENEYE_RUSSIA=unavailable"
-          fi
-
-          echo "Waiting up to 240 seconds for a fresh camera catalogue (the previous cache version is intentionally stale)..."
-          for attempt in $(seq 1 80); do
-            STATUS="$(curl -fsS --max-time 8 http://127.0.0.1:5088/api/catalog-status || true)"
-            if [ -n "$STATUS" ]; then
-              echo "APEX_CAMERA_CATALOG_STATUS=$STATUS"
-              echo "$STATUS" | grep -q '"refresh_running":false' && break
-            fi
-            sleep 3
-          done
-          echo "APEX_WEB_LOCAL_URL=http://127.0.0.1:5088"
-          echo "APEX_WEB_CONTAINER_LOGS_BEGIN"
-          docker compose -p apex-web -f "$APP_DIR/docker-compose.yml" logs --tail=120 || true
-          echo "APEX_WEB_CONTAINER_LOGS_END"
-
-          find "$HOME" -maxdepth 1 -type d -name 'apex_web_release_*' -printf '%T@ %p\n' \
-            | sort -rn | awk 'NR>3 { $1=""; sub(/^ /,""); print }' \
-            | while IFS= read -r old; do
-                [ -n "$old" ] || continue
-                [ "$old" = "$APP_DIR" ] || rm -rf -- "$old"
-              done
-
-          echo "APEX WEB deployment completed. Unrelated services were not changed."
+          echo "Only Compose project apex-web was changed."
           REMOTE
-
           rm -f "$ARCHIVE"
